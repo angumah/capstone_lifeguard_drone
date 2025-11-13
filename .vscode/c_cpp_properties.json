@@ -1,0 +1,22 @@
+{
+    "configurations": [
+        {
+            "name": "Arduino-Pico",
+            "includePath": [
+                "${workspaceFolder}/**",
+                "/Users/tngumah/Library/Arduino15/packages/arduino/hardware/mbed_rp2040/4.4.1/**",
+                "/Users/tngumah/Documents/Arduino/libraries/**"
+            ],
+            "defines": [
+                "ARDUINO=10607",
+                "ARDUINO_ARCH_MBED_RP2040",
+                "ARDUINO_RASPBERRY_PI_PICO"
+            ],
+            "compilerPath": "/Users/tngumah/Library/Arduino15/packages/arduino/tools/arm-none-eabi-gcc/7-2017q4/bin/arm-none-eabi-g++",
+            "cStandard": "c17",
+            "cppStandard": "c++17",
+            "intelliSenseMode": "gcc-arm"
+        }
+    ],
+    "version": 4
+}
