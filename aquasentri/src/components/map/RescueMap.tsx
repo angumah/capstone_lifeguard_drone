@@ -20,10 +20,11 @@ export type RescueMapHandle = {
 
 type Props = {
   rescues: Rescue[];
+  staleRescues: Set<string>;
 };
 
 export const RescueMap = forwardRef<RescueMapHandle, Props>(
-  ({ rescues }, ref) => {
+  ({ rescues, staleRescues }, ref) => {
     const mapRef = useRef<google.maps.Map | null>(null);
 
     // Center of map (user location or fallback)
@@ -162,50 +163,53 @@ export const RescueMap = forwardRef<RescueMapHandle, Props>(
             {/* Render active rescues */}
             {rescues.map((r) => {
               const path = dronePaths[r.id] || [];
+              const isStale = staleRescues.has(r.id);
 
               return (
                 <div key={r.id}>
-                  {/* Person marker */}
+                  {/* Person marker - pulse if stale */}
                   <MarkerF
                     position={{ lat: r.personLat, lng: r.personLon }}
                     icon={{
                       path: google.maps.SymbolPath.CIRCLE,
-                      scale: 8,
-                      fillColor: "#f97316",
-                      fillOpacity: 1,
+                      scale: isStale ? 10 : 8,
+                      fillColor: isStale ? "#ef4444" : "#f97316",
+                      fillOpacity: isStale ? 0.8 : 1,
                       strokeColor: "#020617",
                       strokeWeight: 2,
                     }}
+                    animation={isStale ? google.maps.Animation.BOUNCE : undefined}
                   />
 
-                  {/* Accuracy circle */}
+                  {/* Accuracy circle - red if stale */}
                   <CircleF
                     center={{ lat: r.personLat, lng: r.personLon }}
                     radius={r.personAccuracyM}
                     options={{
-                      fillColor: "#38bdf8",
-                      fillOpacity: 0.15,
-                      strokeColor: "#0284c7",
-                      strokeOpacity: 0.5,
-                      strokeWeight: 1.3,
+                      fillColor: isStale ? "#ef4444" : "#38bdf8",
+                      fillOpacity: isStale ? 0.2 : 0.15,
+                      strokeColor: isStale ? "#dc2626" : "#0284c7",
+                      strokeOpacity: isStale ? 0.7 : 0.5,
+                      strokeWeight: isStale ? 2 : 1.3,
                     }}
                   />
 
-                  {/* Drone path */}
+                  {/* Drone path - dashed if stale */}
                   {path.length > 1 && (
                     <PolylineF
                       path={path}
                       options={{
-                        strokeColor: "#38bdf8",
-                        strokeOpacity: 0.85,
+                        strokeColor: isStale ? "#ef4444" : "#38bdf8",
+                        strokeOpacity: isStale ? 0.6 : 0.85,
                         strokeWeight: 3,
                       }}
                     />
                   )}
 
-                  {/* Drone marker */}
+                  {/* Drone marker - dimmed if stale */}
                   <MarkerF
                     position={{ lat: r.droneLat, lng: r.droneLon }}
+                    opacity={isStale ? 0.5 : 1}
                     icon={{
                       url: droneIcon,
                       scaledSize: new google.maps.Size(DRONE_SIZE, DRONE_SIZE),
@@ -251,6 +255,7 @@ export const RescueMap = forwardRef<RescueMapHandle, Props>(
                 {/* Drone marker (dimmed) */}
                 <MarkerF
                   position={{ lat: tempRescue.droneLat, lng: tempRescue.droneLon }}
+                  opacity={0.6}
                   icon={{
                     url: droneIcon,
                     scaledSize: new google.maps.Size(DRONE_SIZE, DRONE_SIZE),
@@ -258,7 +263,6 @@ export const RescueMap = forwardRef<RescueMapHandle, Props>(
                       DRONE_SIZE / 2,
                       DRONE_SIZE / 2
                     ),
-                    opacity: 0.6,
                   }}
                 />
               </>

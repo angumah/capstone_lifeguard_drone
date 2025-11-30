@@ -6,7 +6,7 @@ import { RescueSidebar } from "../components/sidebar/RescueSidebar";
 import type { Rescue } from "../types";
 
 export default function App() {
-  const rescues = useRescues();
+  const { rescues, staleRescues } = useRescues();
   const mapRef = useRef<RescueMapHandle | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
@@ -40,12 +40,12 @@ export default function App() {
         <div className="flex flex-1 overflow-hidden">
           {/* Map column */}
           <main className="flex-1 overflow-hidden">
-            <RescueMap rescues={rescues} ref={mapRef} />
+            <RescueMap rescues={rescues} staleRescues={staleRescues} ref={mapRef} />
           </main>
 
           {/* Desktop sidebar */}
           <aside className="hidden h-full w-80 border-l border-slate-800 bg-slate-950 md:block">
-            <RescueSidebar rescues={rescues} onFocus={handleFocusRescue} />
+            <RescueSidebar rescues={rescues} staleRescues={staleRescues} onFocus={handleFocusRescue} />
           </aside>
 
           {/* Mobile sidebar drawer */}
@@ -75,6 +75,7 @@ export default function App() {
                 </div>
                 <RescueSidebar
                   rescues={rescues}
+                  staleRescues={staleRescues}
                   onFocus={(r) => {
                     handleFocusRescue(r);
                     setIsSidebarOpen(false);

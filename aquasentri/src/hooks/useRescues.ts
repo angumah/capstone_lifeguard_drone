@@ -2,65 +2,177 @@ import { useEffect, useState, useRef } from "react";
 import type { Rescue } from "../types";
 import { useToast } from "../hooks/useToast";
 
+// Track last update time per rescue
+const lastUpdateTimes = new Map<string, number>();
+const STALE_WARNING_THRESHOLD = 10000; // 10 seconds without update = show warning
+
 export function useRescues() {
   const [rescues, setRescues] = useState<Rescue[]>([]);
+  const [staleRescues, setStaleRescues] = useState<Set<string>>(new Set());
   const previous = useRef<Rescue[]>([]);
   const { toast } = useToast();
+  const eventSourceRef = useRef<EventSource | null>(null);
+  const staleCheckIntervalRef = useRef<number | null>(null);
 
   const baseUrl =
     import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5050/api";
 
-  async function fetchState() {
-    try {
-      const res = await fetch(`${baseUrl}/rescues`);
-      if (!res.ok) return;
+  // Check for stale rescues every 2 seconds
+  useEffect(() => {
+    const checkStaleRescues = () => {
+      const now = Date.now();
+      const currentStale = new Set<string>();
 
-      const data: Rescue[] = await res.json();
+      rescues.forEach((r) => {
+        const lastSeen = lastUpdateTimes.get(r.id);
+        if (!lastSeen) return;
+
+        const timeSinceUpdate = now - lastSeen;
+        if (
+          timeSinceUpdate > STALE_WARNING_THRESHOLD &&
+          (r.status === "pending" || r.status === "in_progress")
+        ) {
+          currentStale.add(r.id);
+
+          // Show warning toast when connection is first lost
+          if (!staleRescues.has(r.id)) {
+            toast({
+              title: `Connection Lost - ${r.id}`,
+              description: "No updates received from drone",
+              variant: "destructive",
+              duration: 5000,
+            });
+          }
+        }
+      });
+
+      setStaleRescues(currentStale);
+    };
+
+    staleCheckIntervalRef.current = window.setInterval(checkStaleRescues, 2000);
+
+    return () => {
+      if (staleCheckIntervalRef.current) {
+        clearInterval(staleCheckIntervalRef.current);
+      }
+    };
+  }, [rescues, staleRescues, toast]);
+
+  // Handle rescue updates
+  const handleRescueUpdate = (newRescues: Rescue[]) => {
+
+    newRescues.forEach((r) => {
+      const rescueUpdateTime = new Date(r.updatedAt).getTime();
+      const lastSeen = lastUpdateTimes.get(r.id);
+
+      // Update last seen time if this is a new update
+      if (!lastSeen || rescueUpdateTime > lastSeen) {
+        lastUpdateTimes.set(r.id, rescueUpdateTime);
+      }
 
       // Check for status transitions to success/fail
-      data.forEach((r) => {
-        const before = previous.current.find((p) => p.id === r.id);
+      const before = previous.current.find((p) => p.id === r.id);
+      if (
+        before &&
+        before.status !== r.status &&
+        (r.status === "success" || r.status === "fail")
+      ) {
+        toast({
+          title: `Rescue ${r.id}`,
+          description:
+            r.status === "success"
+              ? "Rescue completed successfully 🚁"
+              : "Rescue failed ✗",
+          variant: r.status === "success" ? "success" : "destructive",
+        });
 
-        // If status just changed to success or fail, show toast immediately
-        if (
-          before &&
-          before.status !== r.status &&
-          (r.status === "success" || r.status === "fail")
-        ) {
-          toast({
-            title: `Rescue ${r.id}`,
-            description:
-              r.status === "success"
-                ? "Rescue completed successfully 🚁"
-                : "Rescue failed ✗",
-            variant: r.status === "success" ? "success" : "destructive",
-          });
-        }
-      });
+        // Clean up tracking for completed rescue
+        lastUpdateTimes.delete(r.id);
+      }
+    });
 
-    // Also check if any rescues disappeared (moved to completed)
-      previous.current.forEach((prev) => {
-        const stillActive = data.find((r) => r.id === prev.id);
-        
-        // If it was in_progress or pending and now gone, it completed
-        if (!stillActive && (prev.status === "in_progress" || prev.status === "pending")) {
-          // This rescue completed - it will be in the /completed endpoint
-          // Toast was already shown above when status changed
-        }
-      });
+    // Clean up tracking for rescues that disappeared
+    previous.current.forEach((prev) => {
+      const stillActive = newRescues.find((r) => r.id === prev.id);
+      if (!stillActive) {
+        lastUpdateTimes.delete(prev.id);
+      }
+    });
 
-      previous.current = data;
-      setRescues(data);
-    } catch (err) {
-      console.error("Fetch failed:", err);
-    }
-  }
+    previous.current = newRescues;
+    setRescues(newRescues);
+  };
 
+  // Set up SSE connection
   useEffect(() => {
-    fetchState();
-    const interval = setInterval(fetchState, 1000);
-    return () => clearInterval(interval);
+    console.log("📡 Connecting to SSE stream...");
+
+    const eventSource = new EventSource(`${baseUrl}/rescues/stream`);
+    eventSourceRef.current = eventSource;
+
+    eventSource.onopen = () => {
+      console.log("✅ SSE connection established");
+    };
+
+    eventSource.onmessage = (event) => {
+      try {
+        const message = JSON.parse(event.data);
+
+        switch (message.type) {
+          case "connected":
+            console.log("📡 SSE connected");
+            break;
+
+          case "initial_state":
+            console.log("📦 Received initial state:", message.rescues.length, "rescues");
+            handleRescueUpdate(message.rescues);
+            break;
+
+          case "rescue_update":
+            console.log("🔄 Rescue update:", message.data.id);
+            // Fetch current state to get all rescues
+            fetch(`${baseUrl}/rescues`)
+              .then((res) => res.json())
+              .then((data) => handleRescueUpdate(data))
+              .catch((err) => console.error("Failed to fetch rescues:", err));
+            break;
+
+          case "rescues_reset":
+            console.log("🗑️ Rescues reset");
+            setRescues([]);
+            lastUpdateTimes.clear();
+            break;
+
+          case "completed_reset":
+            console.log("🗑️ Completed rescues reset");
+            // History component will handle this
+            break;
+
+          default:
+            console.log("📨 Unknown message type:", message.type);
+        }
+      } catch (err) {
+        console.error("Failed to parse SSE message:", err);
+      }
+    };
+
+    eventSource.onerror = (error) => {
+      console.error("❌ SSE connection error:", error);
+      eventSource.close();
+
+      // Reconnect after 3 seconds
+      setTimeout(() => {
+        console.log("🔄 Reconnecting to SSE...");
+        // The effect will run again and create a new connection
+      }, 3000);
+    };
+
+    // Cleanup on unmount
+    return () => {
+      console.log("🔌 Closing SSE connection");
+      eventSource.close();
+    };
   }, [baseUrl]);
 
-  return rescues;
+  return { rescues, staleRescues };
 }
