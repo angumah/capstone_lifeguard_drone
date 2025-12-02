@@ -19,4 +19,14 @@
     Total = 128 bits = 16 bytes
 
 
+## Request Connection
+
+Header:
+Version      4 bits
+Packet ID    4 bits
+Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack)
+
+Payload:
+wearable_id  8 bits
+timestamp    32 bits
 

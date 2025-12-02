@@ -52,11 +52,12 @@ public:
               uint8_t version = 1,
               uint16_t crc_seed = 0xFFFF);
 
+    bool startUp();
+
     bool send_packet_to(uint8_t dest,
                         uint8_t mode,
                         const uint8_t* payload,
-                        uint8_t plen,
-                        bool add_crc = true);
+                        uint8_t plen);
 
     bool receive_packet(DecodedPacket& out);
 
@@ -79,8 +80,7 @@ protected:
                        const uint8_t* payload,
                        uint8_t plen,
                        uint8_t* out_buf,
-                       uint8_t& out_len,
-                       bool add_crc);
+                       uint8_t& out_len);
 
     bool send_packet(const uint8_t* buf, uint8_t len);
 

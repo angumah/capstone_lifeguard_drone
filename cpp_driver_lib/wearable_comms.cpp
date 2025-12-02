@@ -65,6 +65,7 @@ void wearable_comms::apply_sync(const DecodedPacket& pkt) {
 }
 
 bool wearable_comms::establish_connection(uint32_t timeout_ms) {
+
     if (!send_connection_request()) {
         Serial.println(F("Wearable: failed to send connection request"));
         return false;

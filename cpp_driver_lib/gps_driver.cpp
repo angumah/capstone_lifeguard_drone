@@ -54,10 +54,9 @@ void getParts(String out[], const String &gpgga) {
 }
 
 bool hasFix(String parts[]){
-  String fix = parts[6];
+  int fix = parts[6].toInt();
   Serial.println(fix);
-  return int(fix > 0);
-
+  return (fix > 0);
 }
 
 // Convert NMEA ddmm.mmmm → degrees

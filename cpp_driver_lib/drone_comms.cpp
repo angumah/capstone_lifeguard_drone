@@ -107,7 +107,10 @@ bool drone_comms::send_sync_to_all() {
 
 void drone_comms::handle_conn_request(const DecodedPacket& pkt) {
     uint8_t wid = pkt.wearable_id;
-    if (!add_device(wid)) return;
+    if (!add_device(wid)){
+        Serial.println("Cannot add device!");
+        return;
+    }
 
     WearableState* d = find_device(wid);
     if (!d) return;
@@ -150,7 +153,7 @@ void drone_comms::process_incoming() {
     DecodedPacket pkt;
     while (receive_packet(pkt)) {
         if (!pkt.valid || !pkt.crc_ok) continue;
-
+        Serial.println("Packet Received....");
         switch (pkt.mode) {
             case MODE_REQUEST:
                 handle_conn_request(pkt);
