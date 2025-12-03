@@ -9,8 +9,7 @@ class wearable_comms : public comm_link {
 public:
 
     wearable_comms(uint8_t wearable_id,
-                   SX1262* radio_module,
-                   uint16_t crc_seed = 0xABCD);
+                   SX1262* radio_module);
 
 
     // connection / sync

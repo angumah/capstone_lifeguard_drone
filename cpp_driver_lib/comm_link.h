@@ -15,7 +15,7 @@ struct DecodedPacket {
     uint8_t dest;
     uint8_t mode;         // 0=data,1=req,2=sync,3=ack
 
-    uint8_t wearable_id;  // source ID (wearable)
+    uint8_t device_id;  // source ID (wearable)
 
     // DATA packet fields
     uint32_t timestamp;
@@ -35,7 +35,6 @@ struct DecodedPacket {
     uint8_t  ack_slot;
 
     bool     valid;
-    bool     crc_ok;
 };
 
 class comm_link {
@@ -49,8 +48,7 @@ public:
 
     comm_link(uint8_t node_id,
               SX1262* radio_module,
-              uint8_t version = 1,
-              uint16_t crc_seed = 0xFFFF);
+              uint8_t version = 1);
 
     bool startUp();
 
@@ -64,14 +62,11 @@ public:
     uint8_t  get_node_id()   const { return node_id_; }
     uint8_t  get_version()   const { return version_; }
     uint8_t  get_last_pid()  const { return pid_; }
-    uint16_t get_crc_seed()  const { return crc_seed_; }
-
 protected:
     SX1262&  radio_;
     uint8_t  node_id_;
     uint8_t  pid_;         // 4-bit rolling packet id
     uint8_t  version_;     // 4-bit
-    uint16_t crc_seed_;    // can be keyed for “auth”
 
     volatile bool has_packet_;
 
@@ -81,10 +76,6 @@ protected:
                        uint8_t plen,
                        uint8_t* out_buf,
                        uint8_t& out_len);
-
-    bool send_packet(const uint8_t* buf, uint8_t len);
-
-    uint16_t compute_crc(const uint8_t* data, uint8_t len) const;
 
     static void on_packet_static();
     void        on_packet_isr();

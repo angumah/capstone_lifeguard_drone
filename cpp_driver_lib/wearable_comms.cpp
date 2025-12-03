@@ -2,9 +2,8 @@
 #include "wearable_comms.h"
 
 wearable_comms::wearable_comms(uint8_t wearable_id,
-                               SX1262* radio_module,
-                               uint16_t crc_seed)
-    : comm_link(wearable_id, radio_module, 1, crc_seed),
+                               SX1262* radio_module)
+    : comm_link(wearable_id, radio_module, 1),
       wearable_id_(wearable_id),
       start_time_ms_(0),
       increment_ms_(0),
@@ -16,9 +15,17 @@ wearable_comms::wearable_comms(uint8_t wearable_id,
 
 // MODE_REQUEST, broadcast
 bool wearable_comms::send_connection_request() {
-    uint8_t payload[1];
-    payload[0] = wearable_id_;
-    return send_packet_to(0xFF, MODE_REQUEST, payload, 1);
+    uint8_t payload[5];
+    uint32_t now = millis();
+    uint8_t idx = 0;
+    payload[idx++] = wearable_id_;
+
+    payload[idx++] = (now >> 24) & 0xFF;
+    payload[idx++] = (now >> 16) & 0xFF;
+    payload[idx++] = (now >> 8 ) & 0xFF;
+    payload[idx++] = (now      ) & 0xFF;
+
+    return send_packet_to(0xFF, MODE_REQUEST, payload, idx);
 }
 
 bool wearable_comms::wait_for_ack(uint32_t timeout_ms) {
@@ -26,11 +33,12 @@ bool wearable_comms::wait_for_ack(uint32_t timeout_ms) {
     DecodedPacket pkt;
 
     while (millis() - t0 < timeout_ms) {
-        if (receive_packet(pkt) && pkt.valid && pkt.crc_ok) {
-            if (pkt.mode == MODE_ACK &&
-                pkt.wearable_id == wearable_id_) {
+        if (receive_packet(pkt) && pkt.valid) {
 
-                drone_id_   = pkt.dest;     // ack came from drone
+            if (pkt.mode == MODE_ACK &&
+                pkt.device_id == wearable_id_) {
+
+                drone_id_ = pkt.device_id;     // ack came from drone
                 slot_index_ = pkt.ack_slot; // assigned time slot
 
                 Serial.print(F("Wearable: got ACK from drone "));
@@ -40,8 +48,8 @@ bool wearable_comms::wait_for_ack(uint32_t timeout_ms) {
                 return true;
             }
             if (pkt.mode == MODE_SYNC &&
-                (pkt.wearable_id == wearable_id_ ||
-                 pkt.wearable_id == 0xFF)) {
+                (pkt.device_id == wearable_id_ ||
+                 pkt.device_id == 0xFF)) {
                 apply_sync(pkt);
                 return true;
             }
@@ -80,11 +88,11 @@ bool wearable_comms::establish_connection(uint32_t timeout_ms) {
 void wearable_comms::process_incoming() {
     DecodedPacket pkt;
     while (receive_packet(pkt)) {
-        if (!pkt.valid || !pkt.crc_ok) continue;
+        if (!pkt.valid) continue;
 
         if (pkt.mode == MODE_SYNC &&
-            (pkt.wearable_id == wearable_id_ ||
-             pkt.wearable_id == 0xFF)) {
+            (pkt.device_id == wearable_id_ ||
+             pkt.device_id == 0xFF)) {
             apply_sync(pkt);
         }
         // You could also track per-packet ACK stats here if desired.
@@ -146,17 +154,17 @@ bool wearable_comms::wait_for_ack_pid(uint8_t expected_pid,
     DecodedPacket pkt;
 
     while (millis() - t0 < timeout_ms) {
-        if (receive_packet(pkt) && pkt.valid && pkt.crc_ok) {
+        if (receive_packet(pkt) && pkt.valid) {
             if (pkt.mode == MODE_ACK &&
-                pkt.wearable_id == wearable_id_ &&
+                pkt.device_id == wearable_id_ &&
                 pkt.ack_pid == expected_pid) {
                 Serial.print(F("Wearable: got data ACK pid="));
                 Serial.println(expected_pid);
                 return true;
             }
             if (pkt.mode == MODE_SYNC &&
-                (pkt.wearable_id == wearable_id_ ||
-                 pkt.wearable_id == 0xFF)) {
+                (pkt.device_id == wearable_id_ ||
+                 pkt.device_id == 0xFF)) {
                 apply_sync(pkt);
             }
         }

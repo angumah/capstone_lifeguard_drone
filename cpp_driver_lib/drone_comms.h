@@ -20,8 +20,7 @@ struct WearableState {
 class drone_comms : public comm_link {
 public:
     drone_comms(uint8_t drone_id,
-                SX1262* radio_module,
-                uint16_t crc_seed = 0xABCD);
+                SX1262* radio_module);
 
     void process_incoming();
     void check_timeouts(uint32_t timeout_ms);
@@ -40,6 +39,7 @@ private:
     uint32_t increment_ms_; // slot spacing
     uint32_t sync_start_ms_;
     uint8_t  max_devices_;
+    uint8_t drone_id_;
 
     WearableState* find_device(uint8_t id);
     bool           add_device(uint8_t id);

@@ -66,7 +66,7 @@ void loop() {
         Serial.println("Not connected to Drone");
         CONNECTED = wearable->establish_connection(1000);
     }
-    if(true){
+    if(CONNECTED){
         // handle SYNC/ACKs/etc
         wearable->process_incoming();
 

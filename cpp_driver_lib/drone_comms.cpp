@@ -4,11 +4,11 @@
 using std::vector;
 
 drone_comms::drone_comms(uint8_t drone_id,
-                         SX1262* radio_module,
-                         uint16_t crc_seed)
-    : comm_link(drone_id, radio_module, 1, crc_seed),
+                         SX1262* radio_module)
+    : comm_link(drone_id, radio_module, 1),
       period_ms_(30000),      // 30 s cycle
       increment_ms_(30000),
+      drone_id_(drone_id),
       sync_start_ms_(0),
       max_devices_(8)
 {}
@@ -59,7 +59,7 @@ bool drone_comms::send_ack(uint8_t wearable_id,
     uint8_t payload[1 + 2];
     uint8_t idx = 0;
 
-    payload[idx++] = wearable_id;
+    payload[idx++] = this->drone_id_;
     payload[idx++] = from_pid;
     payload[idx++] = slot_index;
 
@@ -106,7 +106,7 @@ bool drone_comms::send_sync_to_all() {
 }
 
 void drone_comms::handle_conn_request(const DecodedPacket& pkt) {
-    uint8_t wid = pkt.wearable_id;
+    uint8_t wid = pkt.device_id;
     if (!add_device(wid)){
         Serial.println("Cannot add device!");
         return;
@@ -122,7 +122,7 @@ void drone_comms::handle_conn_request(const DecodedPacket& pkt) {
 }
 
 void drone_comms::handle_data(const DecodedPacket& pkt) {
-    uint8_t wid = pkt.wearable_id;
+    uint8_t wid = pkt.device_id;
     WearableState* d = find_device(wid);
     if (!d) {
         if (!add_device(wid)) return;
@@ -152,7 +152,7 @@ void drone_comms::handle_data(const DecodedPacket& pkt) {
 void drone_comms::process_incoming() {
     DecodedPacket pkt;
     while (receive_packet(pkt)) {
-        if (!pkt.valid || !pkt.crc_ok) continue;
+        if (!pkt.valid) continue;
         Serial.println("Packet Received....");
         switch (pkt.mode) {
             case MODE_REQUEST:
