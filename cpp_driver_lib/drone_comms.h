@@ -52,6 +52,7 @@ private:
 
     void handle_conn_request(const DecodedPacket& pkt);
     void handle_data(const DecodedPacket& pkt);
+    void print_details(const DecodedPacket& pkt);
 };
 
 #endif // DRONE_COMMS_H

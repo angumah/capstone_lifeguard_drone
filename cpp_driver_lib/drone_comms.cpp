@@ -192,6 +192,7 @@ void drone_comms::handle_data(const DecodedPacket& pkt) {
     Serial.print(pkt.rssi);
     Serial.print(F(" SNR="));
     Serial.println(pkt.snr);
+    print_details(pkt);
 
     // ACK the data, reusing its assigned slot
     send_ack(wid, pkt.packet_id, d->slot_index);
@@ -234,17 +235,39 @@ void drone_comms::on_wearable_timeout(const WearableState& st) {
     Serial.print(st.id);
     Serial.println(F(" timed out – DEPLOY to last known location: "));
     Serial.print(F("Latitude: "));
-
     float lattitude = getLonLat(st.last_lat_mag, st.last_lat_dir);
     float longitude = getLonLat(st.last_lon_mag, st.last_lon_dir);
-    float altitude = 
+    float altitude = st.last_altitude;
     Serial.print(lattitude);
     Serial.print(F(" "));
     Serial.print(F("Longitude: "));
     Serial.print(longitude);
     Serial.print(F(" "));
     Serial.print(F("Altitude: "));
-    Serial.println(st.last_altitude);
+    Serial.println(altitude);
+}
 
 
+void drone_comms::print_details(const DecodedPacket& pkt) {
+
+    Serial.println("Packet Details: ");
+    
+    int wid = pkt.device_id;
+    float lattitude = getLonLat(pkt.lat_mag, pkt.lat_dir);
+    float longitude = getLonLat(pkt.lon_mag, pkt.lon_dir);
+    float altitude = pkt.altitude;
+
+    Serial.print("Device: ");
+    Serial.println(wid);
+    Serial.print("Timestamp: ");
+    Serial.println(pkt.timestamp);
+
+    Serial.print("Lattitude: ");
+    Serial.println(lattitude);
+
+    Serial.print(F("Longitude: "));
+    Serial.println(longitude);
+
+    Serial.print(F("Altitude: "));
+    Serial.println(altitude);
 }
