@@ -2,25 +2,69 @@
 #include "gps_driver.h"
 #include <Arduino.h>
 
-bool is_gpgga(const String &s) {
-    return s.indexOf(F("GPGGA")) != -1;
+bool valid_gps(const String &s) {
+    return (s.indexOf(F("GNGGA")) != -1 || s.indexOf(F("GPGGA")) != -1);
 }
 
-String nmeaString(Stream &ser) {
-  static String nmea = "";
-  while (ser.available()) {
-    char c = ser.read();
+String readNMEA(Stream &ser) {
+  unsigned long t0 = millis();
+  String line = "";
 
-    if (c == '\n') {
-      String out = nmea;
-      nmea = "";
-      return out;
+  while (millis() - t0 < 250) {  // wait up to 250 ms
+    while (ser.available()) {
+      char c = ser.read();
+
+      if (c == '\n') {
+        return line;
+      }
+
+      if (c != '\r') line += c;
     }
-
-    if (c != '\r') nmea += c;
   }
-  return "";
+  return "";  // nothing received in 250 ms
 }
+
+
+String readNMEA_SPI(SPIClass &spi, int csPin) {
+    static String line = "";
+    const int MAX_LINE = 256;  // Safety limit
+    
+    digitalWrite(csPin, LOW);
+    
+    // Read until we find a complete line OR hit reasonable limit
+    for (int bytesRead = 0; bytesRead < 150; bytesRead++) {
+        uint8_t c = spi.transfer(0x00);
+        
+        // Ignore padding bytes
+        if (c == 0xFF || c == 0x00) {
+            continue;
+        }
+        
+        // End of line - return complete sentence
+        if (c == '\n') {
+            digitalWrite(csPin, HIGH);
+            String out = line;
+            line = "";
+            return out;
+        }
+        
+        // Build line (skip \r)
+        if (c != '\r') {
+            line += char(c);
+            
+            // Safety: prevent buffer overflow
+            if (line.length() > MAX_LINE) {
+                line = "";
+                digitalWrite(csPin, HIGH);
+                return "";
+            }
+        }
+    }
+    
+    digitalWrite(csPin, HIGH);
+    return "";  // No complete line found in this read
+}
+
 
 
 void getParts(String out[], const String &gpgga) {
@@ -79,6 +123,13 @@ float decodeDeg(uint32_t encoded) {
     return ((float)encoded) / 10000.0f;
 }
 
+float getLonLat(uint32_t deg_mag, bool N_E) {
+  float decoded = decodeDeg(deg_mag);
+  if (!N_E){
+    return -decoded;
+  }
+  return decoded;
+}
 
 GPSFix parseGPSData(String parts[]){
     GPSFix fix;

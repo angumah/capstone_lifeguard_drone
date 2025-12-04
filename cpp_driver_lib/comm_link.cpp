@@ -33,7 +33,7 @@ bool comm_link::startUp() {
     }
 
     radio_.setCRC(true);
-    radio_.setDio1Action(on_packet_static);
+    radio_.setPacketReceivedAction(on_packet_static);
     radio_.startReceive();
 
     return true;
@@ -106,7 +106,7 @@ bool comm_link::send_packet_to(uint8_t dest,
 // High-level RX + decode
 bool comm_link::receive_packet(DecodedPacket& out) {
     if (!has_packet_) {
-        Serial.println("No packet found");
+        // Serial.println("No packet found");
         return false;
     }
 
@@ -221,6 +221,8 @@ bool comm_link::receive_packet(DecodedPacket& out) {
                 out.valid = false;
                 break;
             }
+
+            Serial.println("ACK Received");
 
             out.device_id = buf[idx++];  // drone_id
             out.ack_pid     = buf[idx++];

@@ -26,6 +26,16 @@ void setup() {
     radio_module = new SX1262(mod);
 
     drone = new drone_comms(DRONE_ID, radio_module);
+
+    bool INITIALIZED = drone->startUp();
+
+    if (!INITIALIZED){
+        Serial.println("Drone Initialization Failed");
+        exit(1);
+    } else {
+        Serial.println("Drone Initialized");
+    }
+
 }
 
 void loop() {
@@ -33,11 +43,11 @@ void loop() {
     drone->process_incoming();
 
     // periodic SYNC
-    if (millis() - last_sync_ms > 10000) {  // every 10 s
+    if (millis() - last_sync_ms > drone->get_period()) {
         drone->send_sync_to_all();
         last_sync_ms = millis();
     }
 
-    // timeout check (e.g., 60 s of silence)
-    drone->check_timeouts(60000);
+    // timeout check (e.g., 30 s of silence)
+    drone->check_timeouts(30000);
 }

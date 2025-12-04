@@ -24,7 +24,7 @@ public:
     uint8_t  get_slot_index() const { return slot_index_; }
 
     // time-based
-    bool time_to_transmit() const;
+    bool time_to_transmit();
 
     // GPS data send (one-shot)
     bool send_gps_data(const GPSFix& fix);
@@ -43,6 +43,7 @@ private:
     uint32_t period_ms_;
     uint8_t  drone_id_;
     uint8_t  slot_index_;  // assigned by drone in ACK
+    uint32_t last_tx_cycle_;
 
     // internal helpers
     bool send_connection_request();

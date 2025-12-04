@@ -25,6 +25,7 @@ public:
     void process_incoming();
     void check_timeouts(uint32_t timeout_ms);
 
+    uint32_t get_period();
     bool send_sync_to_all();
 
     const std::vector<WearableState>& devices() const { return devices_; }

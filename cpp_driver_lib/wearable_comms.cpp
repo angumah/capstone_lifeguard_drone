@@ -9,14 +9,15 @@ wearable_comms::wearable_comms(uint8_t wearable_id,
       increment_ms_(0),
       period_ms_(0),
       drone_id_(0xFF),
-      slot_index_(0)
+      slot_index_(0),
+      last_tx_cycle_(0xFFFFFFFF)   // add this member in the header
 {}
 
 
 // MODE_REQUEST, broadcast
 bool wearable_comms::send_connection_request() {
-    uint8_t payload[5];
-    uint32_t now = millis();
+    uint8_t payload[1 + 4];
+    uint32_t now = ::millis();
     uint8_t idx = 0;
     payload[idx++] = wearable_id_;
 
@@ -29,17 +30,18 @@ bool wearable_comms::send_connection_request() {
 }
 
 bool wearable_comms::wait_for_ack(uint32_t timeout_ms) {
-    uint32_t t0 = millis();
+    uint32_t t0 = ::millis();
     DecodedPacket pkt;
 
-    while (millis() - t0 < timeout_ms) {
+    while (::millis() - t0 < timeout_ms) {
         if (receive_packet(pkt) && pkt.valid) {
 
+            // ACK destined to this wearable
             if (pkt.mode == MODE_ACK &&
-                pkt.device_id == wearable_id_) {
+                pkt.dest == wearable_id_) {
 
-                drone_id_ = pkt.device_id;     // ack came from drone
-                slot_index_ = pkt.ack_slot; // assigned time slot
+                drone_id_   = pkt.device_id;  // drone's ID
+                slot_index_ = pkt.ack_slot;   // assigned slot
 
                 Serial.print(F("Wearable: got ACK from drone "));
                 Serial.print(drone_id_);
@@ -47,9 +49,9 @@ bool wearable_comms::wait_for_ack(uint32_t timeout_ms) {
                 Serial.println(slot_index_);
                 return true;
             }
-            if (pkt.mode == MODE_SYNC &&
-                (pkt.device_id == wearable_id_ ||
-                 pkt.device_id == 0xFF)) {
+
+            // SYNC can also arrive during this wait
+            if (pkt.mode == MODE_SYNC) {
                 apply_sync(pkt);
                 return true;
             }
@@ -60,20 +62,38 @@ bool wearable_comms::wait_for_ack(uint32_t timeout_ms) {
 }
 
 void wearable_comms::apply_sync(const DecodedPacket& pkt) {
-    start_time_ms_ = pkt.sync_start_time;
+    uint32_t now = ::millis();
+
+    // Compute difference
+    int32_t delta = (int32_t)pkt.sync_start_time - (int32_t)now;
+
+    // If we already aligned this cycle, IGNORE SYNC packets
+    // (PREVENTS SLOT BEING CONTINUOUSLY PUSHED FORWARD)
+    if (last_tx_cycle_ != 0xFFFFFFFF) {
+        uint32_t cycle_now  = (now - start_time_ms_) / period_ms_;
+        uint32_t cycle_sync = (pkt.sync_start_time - start_time_ms_) / period_ms_;
+
+        if (cycle_sync <= last_tx_cycle_) {
+            // This sync is for an old cycle → ignore
+            return;
+        }
+    }
+
+    // If difference is absurdly large, clamp
+    if (abs(delta) > 1000) {
+        delta = 500;
+    }
+
+    start_time_ms_ = now + delta;
     increment_ms_  = pkt.sync_increment;
     period_ms_     = pkt.sync_period;
 
-    Serial.print(F("Wearable: SYNC start="));
-    Serial.print(start_time_ms_);
-    Serial.print(F(" inc="));
-    Serial.print(increment_ms_);
-    Serial.print(F(" per="));
-    Serial.println(period_ms_);
+    Serial.print("Wearable SYNC: new start_time = ");
+    Serial.println(start_time_ms_);
 }
 
-bool wearable_comms::establish_connection(uint32_t timeout_ms) {
 
+bool wearable_comms::establish_connection(uint32_t timeout_ms) {
     if (!send_connection_request()) {
         Serial.println(F("Wearable: failed to send connection request"));
         return false;
@@ -90,36 +110,47 @@ void wearable_comms::process_incoming() {
     while (receive_packet(pkt)) {
         if (!pkt.valid) continue;
 
-        if (pkt.mode == MODE_SYNC &&
-            (pkt.device_id == wearable_id_ ||
-             pkt.device_id == 0xFF)) {
+        if (pkt.mode == MODE_SYNC) {
+            Serial.println(F("Syncing..."));
             apply_sync(pkt);
         }
         // You could also track per-packet ACK stats here if desired.
     }
 }
 
-bool wearable_comms::time_to_transmit() const {
+bool wearable_comms::time_to_transmit(){
     if (period_ms_ == 0 || increment_ms_ == 0) return false;
 
-    uint32_t now = millis();
+    uint32_t now = ::millis();
     if (now < start_time_ms_) return false;
 
-    uint32_t elapsed = now - start_time_ms_;
-    uint32_t cycle   = elapsed % period_ms_;
+    uint32_t elapsed     = now - start_time_ms_;
+    uint32_t cycle       = elapsed % period_ms_;
+    uint32_t cycle_index = elapsed / period_ms_;
+
+    // Only one TX per cycle
+    if (cycle_index == last_tx_cycle_) {
+        return false;
+    }
 
     // slot window
     uint32_t slot_start = slot_index_ * increment_ms_;
-    uint32_t slot_end   = slot_start + 20;  // 20 ms window; tune as needed
+    uint32_t guard_ms   = 100;
+    uint32_t slot_end   = slot_start + (increment_ms_ - guard_ms);
 
-    return (cycle >= slot_start && cycle < slot_end);
+    if (cycle >= slot_start && cycle < slot_end) {
+        last_tx_cycle_ = cycle_index;
+        return true;
+    }
+    return false;
 }
 
 bool wearable_comms::send_gps_data(const GPSFix& fix) {
-    if (!fix.valid || !fix.has_fix) {
-        Serial.println(F("Wearable: no valid GPS fix"));
-        return false;
-    }
+    Serial.println(F("Sending Data"));
+    // if (!fix.valid || !fix.has_fix) {
+    //     Serial.println(F("Wearable: no valid GPS fix"));
+    //     return false;
+    // }
 
     uint8_t payload[1 + 4 + 3 + 3 + 2];
     uint8_t idx = 0;
@@ -150,21 +181,24 @@ bool wearable_comms::send_gps_data(const GPSFix& fix) {
 
 bool wearable_comms::wait_for_ack_pid(uint8_t expected_pid,
                                       uint16_t timeout_ms) {
-    uint32_t t0 = millis();
+    uint32_t t0 = ::millis();
     DecodedPacket pkt;
 
-    while (millis() - t0 < timeout_ms) {
+    while (::millis() - t0 < timeout_ms) {
         if (receive_packet(pkt) && pkt.valid) {
+
+            // Correct ACK matching
             if (pkt.mode == MODE_ACK &&
-                pkt.device_id == wearable_id_ &&
+                pkt.dest == wearable_id_ &&
                 pkt.ack_pid == expected_pid) {
+
                 Serial.print(F("Wearable: got data ACK pid="));
                 Serial.println(expected_pid);
                 return true;
             }
-            if (pkt.mode == MODE_SYNC &&
-                (pkt.device_id == wearable_id_ ||
-                 pkt.device_id == 0xFF)) {
+
+            // Correct SYNC handling - dest filtering already done by comm_link
+            if (pkt.mode == MODE_SYNC) {
                 apply_sync(pkt);
             }
         }
@@ -184,7 +218,7 @@ bool wearable_comms::send_gps_data_reliable(const GPSFix& fix,
             return true;
         }
 
-        Serial.print(F("Wearable: ACK timeout, retry "));
+        Serial.print(F("Wearable: DATA ACK timeout, retry "));
         Serial.println(attempt + 1);
     }
     return false;

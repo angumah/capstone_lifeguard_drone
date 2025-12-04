@@ -1,13 +1,14 @@
 // drone_comms.cpp
 #include "drone_comms.h"
+#include "gps_driver.h"
 
 using std::vector;
 
 drone_comms::drone_comms(uint8_t drone_id,
                          SX1262* radio_module)
     : comm_link(drone_id, radio_module, 1),
-      period_ms_(30000),      // 30 s cycle
-      increment_ms_(30000),
+      period_ms_(5000),           // full TDMA cycle length
+      increment_ms_(5000),        // will be updated when devices join
       drone_id_(drone_id),
       sync_start_ms_(0),
       max_devices_(8)
@@ -18,6 +19,10 @@ WearableState* drone_comms::find_device(uint8_t id) {
         if (d.id == id) return &d;
     }
     return nullptr;
+}
+
+uint32_t drone_comms::get_period() {
+    return period_ms_;
 }
 
 bool drone_comms::add_device(uint8_t id) {
@@ -32,9 +37,11 @@ bool drone_comms::add_device(uint8_t id) {
 
     WearableState st{};
     st.id = id;
-    st.slot_index = devices_.size();  // assign next slot
+    st.slot_index = devices_.size();  // assign next slot index
     st.last_rx_time_ms = millis();
     devices_.push_back(st);
+
+    // Recompute increment based on #devices
     update_increment();
 
     Serial.print(F("Drone: added wearable "));
@@ -56,68 +63,109 @@ void drone_comms::update_increment() {
 bool drone_comms::send_ack(uint8_t wearable_id,
                            uint8_t from_pid,
                            uint8_t slot_index) {
-    uint8_t payload[1 + 2];
+    uint8_t payload[1 + 1 + 1 + 4];
     uint8_t idx = 0;
 
+    // [0] drone_id (sender ID)
     payload[idx++] = this->drone_id_;
+    // [1] ack_pid
     payload[idx++] = from_pid;
+    // [2] slot_index assigned to this wearable
     payload[idx++] = slot_index;
 
+    // [3..6] timestamp (optional, can be millis() for now)
+    uint32_t ts = millis();
+    payload[idx++] = (ts >> 24) & 0xFF;
+    payload[idx++] = (ts >> 16) & 0xFF;
+    payload[idx++] = (ts >> 8 ) & 0xFF;
+    payload[idx++] = (ts      ) & 0xFF;
+
+    Serial.println(F("Sending ACK..."));
     return send_packet_to(wearable_id, MODE_ACK, payload, idx);
 }
 
 bool drone_comms::send_sync_to_all() {
-    if (devices_.empty()) return true;
+    if (devices_.empty()) {
+        // nothing to sync
+        return true;
+    }
 
-    sync_start_ms_ = millis() + 500; // next cycle start in 0.5s
+    // Make sure increment_ms_ matches current #devices
+    update_increment();
 
-    uint8_t payload[1 + 12];
+    // We now define sync_start_time in the packet as an OFFSET,
+    // i.e., "start slot 0 this many ms after you receive this SYNC".
+    const uint32_t offset_ms = 500;   // 0.5s after SYNC reception
+    const uint32_t inc       = increment_ms_;
+    const uint32_t per       = period_ms_;
+
+    // For our own bookkeeping we can track when WE think the cycle starts
+    sync_start_ms_ = millis() + offset_ms;
+
+    // Payload layout:
+    // [0]    drone_id
+    // [1..4] offset_ms      (was sync_start_time earlier)
+    // [5..8] increment_ms
+    // [9..12] period_ms
+    // [13..16] ts (optional debug/version)
+    uint8_t payload[1 + 4 + 4 + 4 + 4];
     uint8_t idx = 0;
 
-    payload[idx++] = 0xFF;  // wearable_id wildcard
+    payload[idx++] = drone_id_;
 
-    uint32_t start = sync_start_ms_;
-    uint32_t inc   = increment_ms_;
-    uint32_t per   = period_ms_;
+    // offset_ms
+    payload[idx++] = (offset_ms >> 24) & 0xFF;
+    payload[idx++] = (offset_ms >> 16) & 0xFF;
+    payload[idx++] = (offset_ms >> 8 ) & 0xFF;
+    payload[idx++] = (offset_ms      ) & 0xFF;
 
-    payload[idx++] = (start >> 24) & 0xFF;
-    payload[idx++] = (start >> 16) & 0xFF;
-    payload[idx++] = (start >> 8 ) & 0xFF;
-    payload[idx++] = (start      ) & 0xFF;
-
+    // increment_ms
     payload[idx++] = (inc >> 24) & 0xFF;
     payload[idx++] = (inc >> 16) & 0xFF;
     payload[idx++] = (inc >> 8 ) & 0xFF;
     payload[idx++] = (inc      ) & 0xFF;
 
+    // period_ms
     payload[idx++] = (per >> 24) & 0xFF;
     payload[idx++] = (per >> 16) & 0xFF;
     payload[idx++] = (per >> 8 ) & 0xFF;
     payload[idx++] = (per      ) & 0xFF;
 
-    Serial.print(F("Drone: sending SYNC start="));
-    Serial.print(start);
+    // optional timestamp (could be used as schedule_version later)
+    uint32_t ts = millis();
+    payload[idx++] = (ts >> 24) & 0xFF;
+    payload[idx++] = (ts >> 16) & 0xFF;
+    payload[idx++] = (ts >> 8 ) & 0xFF;
+    payload[idx++] = (ts      ) & 0xFF;
+
+    Serial.print(F("Drone: sending SYNC offset="));
+    Serial.print(offset_ms);
     Serial.print(F(" inc="));
     Serial.print(inc);
     Serial.print(F(" per="));
     Serial.println(per);
 
-    return send_packet_to(0xFF, MODE_SYNC, payload, idx);
+    // Send a unicast SYNC to each known wearable
+    for (WearableState &dev : devices_) {
+        send_packet_to(dev.id, MODE_SYNC, payload, idx);
+    }
+    return true;
 }
 
 void drone_comms::handle_conn_request(const DecodedPacket& pkt) {
     uint8_t wid = pkt.device_id;
-    if (!add_device(wid)){
-        Serial.println("Cannot add device!");
+    if (!add_device(wid)) {
+        Serial.println(F("Cannot add device!"));
         return;
     }
 
     WearableState* d = find_device(wid);
     if (!d) return;
 
+    // ACK back to wearable with its slot index
     send_ack(wid, pkt.packet_id, d->slot_index);
 
-    // Optionally send a fresh sync whenever topology changes
+    // Whenever topology changes, you can optionally push a fresh SYNC
     send_sync_to_all();
 }
 
@@ -145,7 +193,7 @@ void drone_comms::handle_data(const DecodedPacket& pkt) {
     Serial.print(F(" SNR="));
     Serial.println(pkt.snr);
 
-    // ACK the data
+    // ACK the data, reusing its assigned slot
     send_ack(wid, pkt.packet_id, d->slot_index);
 }
 
@@ -153,7 +201,8 @@ void drone_comms::process_incoming() {
     DecodedPacket pkt;
     while (receive_packet(pkt)) {
         if (!pkt.valid) continue;
-        Serial.println("Packet Received....");
+
+        Serial.println(F("Packet Received...."));
         switch (pkt.mode) {
             case MODE_REQUEST:
                 handle_conn_request(pkt);
@@ -162,10 +211,10 @@ void drone_comms::process_incoming() {
                 handle_data(pkt);
                 break;
             case MODE_SYNC:
-                // future: multi-drone?
+                // future: multi-drone? currently not used on drone
                 break;
             case MODE_ACK:
-                // drone usually sends ACK, not receives it
+                // drone usually sends ACKs, not receives them
                 break;
         }
     }
@@ -180,14 +229,22 @@ void drone_comms::check_timeouts(uint32_t timeout_ms) {
     }
 }
 
-// hook into your control layer here
 void drone_comms::on_wearable_timeout(const WearableState& st) {
     Serial.print(F("Drone: wearable "));
     Serial.print(st.id);
-    Serial.println(F(" timed out – DEPLOY to last known location!"));
+    Serial.println(F(" timed out – DEPLOY to last known location: "));
+    Serial.print(F("Latitude: "));
 
-    // here is where you call into your control stack:
-    //   control_go_to(st.last_lat_mag, st.last_lat_dir,
-    //                 st.last_lon_mag, st.last_lon_dir,
-    //                 st.last_altitude);
+    float lattitude = getLonLat(st.last_lat_mag, st.last_lat_dir);
+    float longitude = getLonLat(st.last_lon_mag, st.last_lon_dir);
+    float altitude = 
+    Serial.print(lattitude);
+    Serial.print(F(" "));
+    Serial.print(F("Longitude: "));
+    Serial.print(longitude);
+    Serial.print(F(" "));
+    Serial.print(F("Altitude: "));
+    Serial.println(st.last_altitude);
+
+
 }

@@ -2,7 +2,7 @@
 #ifndef GPS_DRIVER_H
 #define GPS_DRIVER_H
 #include <Arduino.h>
-
+#include <SPI.h>
 struct GPSFix {
     bool     valid;
     bool     has_fix;
@@ -16,15 +16,16 @@ struct GPSFix {
 
 // Read from a Stream (e.g., Serial1) until a full $GPGGA line is found.
 // Returns true if a GPGGA sentence was captured into out_line.
-String nmeaString(Stream &ser);
-
+String readNMEA(Stream &ser);
+String readNMEA_SPI(SPIClass &spi, int csPin);
 // Parse a $GPGGA sentence into a GPSFix.
 // Returns true if parsing succeeded and fix is valid.
 
 GPSFix parseGPSData(String parts[]);
-bool is_gpgga(const String &s);
+bool valid_gps(const String &s);
 void getParts(String out[], const String &gpgga);
 bool hasFix(String parts[]);
+float getLonLat(uint32_t deg_mag, bool N_E);
 
 
 #endif // GPS_DRIVER_H
