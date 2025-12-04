@@ -1,6 +1,5 @@
 export type RescueStatus =
-  | "pending"           // Alert received, awaiting lifeguard decision
-  | "manual_dispatch"   // Lifeguard going manually
+  | "pending"           // Alert received, 15-second countdown
   | "drone_dispatched"  // Drone approved for dispatch
   | "in_progress"       // Drone traveling
   | "arrived"           // Drone at location
@@ -30,9 +29,9 @@ export type Rescue = {
   dispatchedAt?: string;    // When lifeguard made decision
   arrivedAt?: string;       // When drone arrived
   completedAt?: string;     // When finished
+  autoDispatchAt?: string;  // When auto-dispatch will trigger (detectedAt + 15s)
   
   // Metadata
-  lifeguardId?: string;     // Who's handling this
   dispatchMethod?: string;  // "drone" or "manual"
   notes?: string;           // Operator notes
 };

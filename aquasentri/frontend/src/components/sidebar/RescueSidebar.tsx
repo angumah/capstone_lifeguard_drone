@@ -93,28 +93,14 @@ export function RescueSidebar({ rescues, staleRescues, onFocus, hideHeader }: Pr
     }
   };
 
-  const handleDispatchDrone = async (rescueId: string, lifeguardId: string) => {
+  const handleDispatchDrone = async (rescueId: string) => {
     const rescue = rescues.find((r) => r.id === rescueId);
     if (!rescue) return;
 
     await updateRescue({
       ...rescue,
       status: "drone_dispatched",
-      lifeguardId,
       dispatchMethod: "drone",
-      dispatchedAt: new Date().toISOString(),
-    });
-  };
-
-  const handleManualDispatch = async (rescueId: string, lifeguardId: string) => {
-    const rescue = rescues.find((r) => r.id === rescueId);
-    if (!rescue) return;
-
-    await updateRescue({
-      ...rescue,
-      status: "manual_dispatch",
-      lifeguardId,
-      dispatchMethod: "manual",
       dispatchedAt: new Date().toISOString(),
     });
   };
@@ -128,17 +114,6 @@ export function RescueSidebar({ rescues, staleRescues, onFocus, hideHeader }: Pr
       status: "cancelled",
       notes: reason,
       completedAt: new Date().toISOString(),
-    });
-  };
-
-  const handleConfirmArrival = async (rescueId: string) => {
-    const rescue = rescues.find((r) => r.id === rescueId);
-    if (!rescue) return;
-
-    await updateRescue({
-      ...rescue,
-      status: "arrived",
-      arrivedAt: new Date().toISOString(),
     });
   };
 
@@ -256,9 +231,7 @@ export function RescueSidebar({ rescues, staleRescues, onFocus, hideHeader }: Pr
                   <LifeguardDecisionPanel
                     rescue={r}
                     onDispatchDrone={handleDispatchDrone}
-                    onManualDispatch={handleManualDispatch}
                     onCancel={handleCancel}
-                    onConfirmArrival={handleConfirmArrival}
                     onConfirmSuccess={handleConfirmSuccess}
                   />
                 </div>
@@ -326,9 +299,14 @@ export function RescueSidebar({ rescues, staleRescues, onFocus, hideHeader }: Pr
                   <p className="mt-1 text-xs text-slate-400">
                     {new Date(r.updatedAt).toLocaleString()}
                   </p>
-                  {r.lifeguardId && (
+                  {r.dispatchMethod && (
                     <p className="mt-1 text-xs text-slate-500">
-                      By: {r.lifeguardId}
+                      Method: <span className="capitalize">{r.dispatchMethod}</span>
+                    </p>
+                  )}
+                  {r.notes && (
+                    <p className="mt-1 text-xs text-slate-400 italic">
+                      Reason: {r.notes}
                     </p>
                   )}
                 </button>

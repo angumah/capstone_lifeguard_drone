@@ -1,14 +1,13 @@
 from dataclasses import dataclass, asdict, field
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Literal, Optional, Dict, Any
 
 
 # Updated statuses to match your workflow:
-# wearable detects -> pending -> lifeguard decides -> manual_dispatch OR drone_dispatched
+# wearable detects -> pending -> 15s countdown -> auto-dispatch OR cancel
 RescueStatus = Literal[
-    "pending",           # Alert received from wearable, awaiting lifeguard decision
-    "manual_dispatch",   # Lifeguard going manually (no drone needed)
-    "drone_dispatched",  # Lifeguard approved drone dispatch
+    "pending",           # Alert received, 15-second countdown active
+    "drone_dispatched",  # Drone approved for dispatch (auto or manual confirmation)
     "in_progress",       # Drone actively traveling to person
     "arrived",           # Drone arrived at location, awaiting lifeguard pickup confirmation
     "success",           # Person rescued successfully by lifeguard
@@ -23,10 +22,11 @@ class Rescue:
     In-memory representation of a rescue.
     
     Workflow:
-    1. Wearable detects water -> "pending" (alert sent to station)
-    2. Lifeguard decides -> "manual_dispatch" OR "drone_dispatched"
-    3. If drone: "in_progress" (traveling) -> "arrived" (at location)
-    4. Lifeguard confirms -> "success" (person saved)
+    1. Wearable detects water -> "pending" (15-second countdown starts)
+    2. Lifeguard can cancel OR let countdown expire
+    3. At 0 seconds: "drone_dispatched" (automatic)
+    4. Drone travels: "in_progress" -> "arrived" 
+    5. Lifeguard confirms: "success" (person saved)
     """
     id: str
 
@@ -50,8 +50,10 @@ class Rescue:
     arrivedAt: Optional[str] = None      # When drone arrived (if applicable)
     completedAt: Optional[str] = None    # When rescue finished
     
+    # Auto-dispatch countdown (15 seconds from detection)
+    autoDispatchAt: Optional[str] = None  # When auto-dispatch will trigger (detectedAt + 15s)
+    
     # Operator metadata
-    lifeguardId: Optional[str] = None         # Which lifeguard is handling
     dispatchMethod: Optional[str] = None      # "drone" or "manual"
     notes: Optional[str] = None               # Operator notes
 
@@ -75,7 +77,7 @@ class Rescue:
 
             status = payload.get("status", "pending")
             valid_statuses = (
-                "pending", "manual_dispatch", "drone_dispatched", 
+                "pending", "drone_dispatched", 
                 "in_progress", "arrived", "success", "fail", "cancelled"
             )
             if status not in valid_statuses:
@@ -87,6 +89,15 @@ class Rescue:
             raise ValueError(f"Invalid field value: {exc}") from exc
 
         now_iso = datetime.now(timezone.utc).isoformat()
+        
+        # Calculate auto-dispatch time (15 seconds from detection)
+        detected_at_str = payload.get("detectedAt", now_iso)
+        detected_at = datetime.fromisoformat(detected_at_str.replace('Z', '+00:00'))
+        if detected_at.tzinfo is None:
+            detected_at = detected_at.replace(tzinfo=timezone.utc)
+        
+        auto_dispatch_at = detected_at + timedelta(seconds=15)
+        auto_dispatch_at_iso = auto_dispatch_at.isoformat()
 
         return cls(
             id=rid,
@@ -97,12 +108,12 @@ class Rescue:
             droneLon=drone_lon,
             droneEtaSec=drone_eta,
             status=status,  # type: ignore[arg-type]
-            detectedAt=payload.get("detectedAt", now_iso),
+            detectedAt=detected_at_str,
             updatedAt=now_iso,
             dispatchedAt=payload.get("dispatchedAt"),
             arrivedAt=payload.get("arrivedAt"),
             completedAt=payload.get("completedAt"),
-            lifeguardId=payload.get("lifeguardId"),
+            autoDispatchAt=auto_dispatch_at_iso,
             dispatchMethod=payload.get("dispatchMethod"),
             notes=payload.get("notes"),
         )

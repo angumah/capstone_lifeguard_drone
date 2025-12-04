@@ -9,13 +9,7 @@ export function StatusBadge({ status }: { status: RescueStatus }) {
       bg: "bg-amber-500/15",
       text: "text-amber-300",
       border: "border-amber-400/30",
-      label: "⏳ Awaiting Decision",
-    },
-    manual_dispatch: {
-      bg: "bg-purple-500/15",
-      text: "text-purple-300",
-      border: "border-purple-400/30",
-      label: "🏊 Manual Dispatch",
+      label: "⏳ Awaiting Auto-Dispatch",
     },
     drone_dispatched: {
       bg: "bg-blue-500/15",
