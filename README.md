@@ -58,3 +58,21 @@ uint32_t sync_increment;
 uint32_t sync_period;
 timestamp    32 bits
 
+## Lifeguard Alert
+Header:
+Version      4 bits
+Packet ID    4 bits
+Destination  8 bits
+Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack, 101=alert)
+
+Payload:
+drone_id     8 bits
+drone_lattitude
+drone_longitude
+drone_current
+
+wearable_id  8 bits
+wearable_lattitude
+wearable_longitude
+wearable_altitude
+

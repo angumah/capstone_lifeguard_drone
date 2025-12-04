@@ -245,8 +245,15 @@ void drone_comms::on_wearable_timeout(const WearableState& st) {
     Serial.print(F(" "));
     Serial.print(F("Altitude: "));
     Serial.println(altitude);
+
+    send_to_lifeguard(lattitude, longitude, altitude);
+
+
 }
 
+void drone_comms::send_to_lifeguard(float w_lattitude, float w_longitude, float w_altitude) {
+    // Header formation
+}
 
 void drone_comms::print_details(const DecodedPacket& pkt) {
 
