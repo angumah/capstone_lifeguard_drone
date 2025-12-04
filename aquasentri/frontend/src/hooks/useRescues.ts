@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import type { Rescue } from "../types";
-import { useToast } from "./useToast";
+import { useToast } from "../hooks/useToast";
 
 // Track last update time per rescue
 const lastUpdateTimes = new Map<string, number>();
@@ -24,13 +24,20 @@ export function useRescues() {
       const currentStale = new Set<string>();
 
       rescues.forEach((r) => {
+        // SKIP pending rescues - they're in countdown mode and don't need backend updates
+        if (r.status === "pending") {
+          return;
+        }
+
         const lastSeen = lastUpdateTimes.get(r.id);
         if (!lastSeen) return;
 
         const timeSinceUpdate = now - lastSeen;
+        
+        // Only mark in_progress rescues as stale (drone should be sending updates)
         if (
           timeSinceUpdate > STALE_WARNING_THRESHOLD &&
-          (r.status === "pending" || r.status === "in_progress")
+          r.status === "in_progress"
         ) {
           currentStale.add(r.id);
 
