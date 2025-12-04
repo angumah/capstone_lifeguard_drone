@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import type { Rescue } from "../types";
-import { useToast } from "../hooks/useToast";
+import { useToast } from "./useToast";
 
 // Track last update time per rescue
 const lastUpdateTimes = new Map<string, number>();

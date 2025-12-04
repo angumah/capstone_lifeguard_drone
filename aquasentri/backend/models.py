@@ -3,28 +3,57 @@ from datetime import datetime, timezone
 from typing import Literal, Optional, Dict, Any
 
 
-RescueStatus = Literal["pending", "in_progress", "success", "fail"]
+# Updated statuses to match your workflow:
+# wearable detects -> pending -> lifeguard decides -> manual_dispatch OR drone_dispatched
+RescueStatus = Literal[
+    "pending",           # Alert received from wearable, awaiting lifeguard decision
+    "manual_dispatch",   # Lifeguard going manually (no drone needed)
+    "drone_dispatched",  # Lifeguard approved drone dispatch
+    "in_progress",       # Drone actively traveling to person
+    "arrived",           # Drone arrived at location, awaiting lifeguard pickup confirmation
+    "success",           # Person rescued successfully by lifeguard
+    "fail",              # Rescue failed or person not found
+    "cancelled"          # False alarm or cancelled by operator
+]
 
 
 @dataclass
 class Rescue:
     """
     In-memory representation of a rescue.
-
-    This should match the TypeScript `Rescue` type used in the frontend.
+    
+    Workflow:
+    1. Wearable detects water -> "pending" (alert sent to station)
+    2. Lifeguard decides -> "manual_dispatch" OR "drone_dispatched"
+    3. If drone: "in_progress" (traveling) -> "arrived" (at location)
+    4. Lifeguard confirms -> "success" (person saved)
     """
     id: str
 
+    # Person location (from wearable GPS)
     personLat: float
     personLon: float
     personAccuracyM: float
 
+    # Drone location (if dispatched)
     droneLat: float
     droneLon: float
     droneEtaSec: Optional[float]
 
+    # Status tracking
     status: RescueStatus
-    updatedAt: str = field(default_factory=lambda: datetime.utcnow().isoformat()) # ISO-8601 string
+    
+    # Timestamps
+    detectedAt: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    updatedAt: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    dispatchedAt: Optional[str] = None   # When lifeguard made decision
+    arrivedAt: Optional[str] = None      # When drone arrived (if applicable)
+    completedAt: Optional[str] = None    # When rescue finished
+    
+    # Operator metadata
+    lifeguardId: Optional[str] = None         # Which lifeguard is handling
+    dispatchMethod: Optional[str] = None      # "drone" or "manual"
+    notes: Optional[str] = None               # Operator notes
 
     @classmethod
     def from_payload(cls, payload: Dict[str, Any]) -> "Rescue":
@@ -45,7 +74,11 @@ class Rescue:
                 drone_eta = float(drone_eta)
 
             status = payload.get("status", "pending")
-            if status not in ("pending", "in_progress", "success", "fail"):
+            valid_statuses = (
+                "pending", "manual_dispatch", "drone_dispatched", 
+                "in_progress", "arrived", "success", "fail", "cancelled"
+            )
+            if status not in valid_statuses:
                 raise ValueError(f"Invalid status: {status}")
 
         except KeyError as exc:
@@ -64,9 +97,15 @@ class Rescue:
             droneLon=drone_lon,
             droneEtaSec=drone_eta,
             status=status,  # type: ignore[arg-type]
+            detectedAt=payload.get("detectedAt", now_iso),
             updatedAt=now_iso,
+            dispatchedAt=payload.get("dispatchedAt"),
+            arrivedAt=payload.get("arrivedAt"),
+            completedAt=payload.get("completedAt"),
+            lifeguardId=payload.get("lifeguardId"),
+            dispatchMethod=payload.get("dispatchMethod"),
+            notes=payload.get("notes"),
         )
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
-
