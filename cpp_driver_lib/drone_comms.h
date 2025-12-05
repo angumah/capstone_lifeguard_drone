@@ -48,6 +48,7 @@ private:
 
     void update_increment();
     bool send_ack(uint8_t wearable_id, uint8_t from_pid);
+    bool wait_for_command(uint16_t timeout_ms);
 
     void handle_conn_request(const DecodedPacket& pkt);
     void handle_data(const DecodedPacket& pkt);
@@ -56,6 +57,7 @@ private:
     void send_to_lifeguard(const WearableState& st);
     void deploy(uint8_t wearable_id);
     void receive_command(const DecodedPacket& pkt);
+
 };
 
 #endif // DRONE_COMMS_H

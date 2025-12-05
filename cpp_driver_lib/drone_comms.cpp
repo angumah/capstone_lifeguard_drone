@@ -306,13 +306,14 @@ void drone_comms::send_to_lifeguard(const WearableState& st) {
     }
 
     uint32_t alert_start = ::millis();
-    const uint32_t ALERT_TIMEOUT = 15000;  // 30 second max wait
+    const uint32_t ALERT_TIMEOUT = 15000;
     uint8_t retries = 0;
     const uint8_t MAX_RETRIES = 5;
     
     while (retries < MAX_RETRIES && (::millis() - alert_start < ALERT_TIMEOUT)) {
         if (wait_for_ack_pid(get_last_pid(), 187)) {
-            Serial.println(F("Lifeguard acknowledged alert"));
+            Serial.println(F("ACK received"));
+            wait_for_command(15000);
             return;
         }
         
@@ -329,6 +330,23 @@ void drone_comms::send_to_lifeguard(const WearableState& st) {
     deploy(st.id);
 }
 
+bool drone_comms::wait_for_command(uint16_t timeout_ms) {
+    uint32_t t0 = ::millis();
+    DecodedPacket pkt;
+
+    while (::millis() - t0 < timeout_ms) {
+        if (receive_packet(pkt) && pkt.valid) {
+            if (pkt.mode == MODE_CONFIRM &&
+                pkt.dest == drone_id_) {
+
+                Serial.print(F("Received: got command"));
+                receive_command(pkt);
+                return true;
+            }
+        }
+    }
+    return false;
+}
 void drone_comms::deploy(uint8_t wearable_id){
     // end for demo purposes
     exit(0);

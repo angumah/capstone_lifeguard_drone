@@ -356,8 +356,7 @@ bool comm_link::receive_packet(DecodedPacket& out) {
     return out.valid;
 }
 
-bool comm_link::wait_for_ack_pid(uint8_t expected_pid,
-                                      uint16_t timeout_ms) {
+bool comm_link::wait_for_ack_pid(uint8_t expected_pid, uint16_t timeout_ms) {
     uint32_t t0 = ::millis();
     DecodedPacket pkt;
 
