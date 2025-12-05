@@ -365,13 +365,13 @@ void drone_comms::receive_command(const DecodedPacket& pkt) {
     uint8_t command = pkt.command;
 
     switch (command) {
-        case 0x00: {
+        case 0: {
             Serial.println("Drone deployment cancelled");
             // End for demo purposes
             exit(0);
         }
 
-        case 0x01: {
+        case 1: {
             Serial.println("Drone deployed");
             // End for demo purposes
             deploy(pkt.wearable_id);
