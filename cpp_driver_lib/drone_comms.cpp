@@ -324,7 +324,7 @@ void drone_comms::send_to_lifeguard(const WearableState& st) {
     const uint8_t MAX_RETRIES = 5;
     
     while (retries < MAX_RETRIES) {
-        if (wait_for_ack_pid(get_last_pid(), 100)) {
+        if (wait_for_ack_pid(get_last_pid(), 187)) {
             Serial.println(F("Lifeguard acknowledged alert"));
             return;  // Success!
         }
