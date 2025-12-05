@@ -148,15 +148,50 @@ bool comm_link::receive_packet(DecodedPacket& out) {
     out.rssi = radio_.getRSSI();
     out.snr  = radio_.getSNR();
 
-    // Destination filter
-    if (out.dest != node_id_ && out.dest != 0xFF && out.version != version_ ) {
+        // Destination filter
+    if (out.dest != node_id_ && out.dest != 0xFF) {
         out.valid = false;
         return false;
     }
 
-    uint8_t payload_len = len - idx;
+    // Version check
+    if (out.version != version_) {
+        out.valid = false;
+        return false;
+    }
 
-    out.valid  = true;
+    uint8_t temp_device_id = 0xFF;
+    uint8_t payload_len = len - idx;
+    out.valid = true;
+
+        switch (out.mode) {
+        case MODE_DATA:
+        case MODE_REQUEST:
+        case MODE_SYNC:
+        case MODE_ACK:
+            if (payload_len >= 1) {
+                temp_device_id = buf[idx];  // First byte is always device_id
+            }
+            break;
+        case MODE_CONFIRM:
+            if (payload_len >= 1) {
+                temp_device_id = buf[idx];  // station_id
+            }
+            break;
+        case MODE_ALERT:
+            if (payload_len >= 1) {
+                temp_device_id = buf[idx];  // drone_id
+            }
+            break;
+    }
+
+    // FILTER: Ignore packets from ourselves
+    if (temp_device_id == node_id_) {
+        // Serial.println(F("Ignoring own packet"));
+        out.valid = false;
+        return false;
+    }
+
     switch (out.mode) {
 
         // -------------------------------------------------
@@ -169,6 +204,7 @@ bool comm_link::receive_packet(DecodedPacket& out) {
         // [11..12] altitude
         // -------------------------------------------------
         case MODE_DATA: {
+
             if (payload_len < 1 + 4 + 3 + 3 + 2) {
                 Serial.println(F("RX DATA length error"));
                 out.valid = false;

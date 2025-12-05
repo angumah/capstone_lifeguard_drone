@@ -48,6 +48,6 @@ void loop() {
         last_sync_ms = millis();
     }
 
-    // timeout check (e.g., 30 s of silence)
-    drone->check_timeouts(30000);
+    // timeout check (e.g., 15 s of silence)
+    drone->check_timeouts(15000);
 }

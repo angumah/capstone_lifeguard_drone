@@ -16,7 +16,7 @@
     lon_dir      1 bit
     Altitude     16 bits
 
-    Total = 128 bits = 16 bytes
+
 
 
 ## Request Connection

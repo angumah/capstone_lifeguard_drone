@@ -251,7 +251,7 @@ void drone_comms::send_to_lifeguard(const WearableState& st) {
     uint32_t lon_mag = 170;
     uint8_t lon_dir = 1;
     uint16_t altitude_m = 20;
-    uint16_t current = 40; //(A)
+    uint16_t current = 30; //(A)
 
     payload[idx++] = drone_id_;
 
@@ -273,6 +273,7 @@ void drone_comms::send_to_lifeguard(const WearableState& st) {
     payload[idx++] = (current) & 0xFF;
 
     // Wearable
+    payload[idx++] = st.id;
     uint32_t w_lat_pack = (st.last_lat_mag << 1) | (st.last_lat_dir & 0x01);
     payload[idx++] = (w_lat_pack >> 16) & 0xFF;
     payload[idx++] = (w_lat_pack >> 8 ) & 0xFF;
@@ -305,7 +306,7 @@ void drone_comms::send_to_lifeguard(const WearableState& st) {
     }
 
     uint32_t alert_start = ::millis();
-    const uint32_t ALERT_TIMEOUT = 30000;  // ✅ 30 second max wait
+    const uint32_t ALERT_TIMEOUT = 15000;  // 30 second max wait
     uint8_t retries = 0;
     const uint8_t MAX_RETRIES = 5;
     
