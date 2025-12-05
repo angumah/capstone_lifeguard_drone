@@ -60,7 +60,7 @@ void drone_comms::update_increment() {
     }
 }
 
-bool drone_comms::send_ack(uint8_t wearable_id,
+bool drone_comms::send_ack(uint8_t node_id_,
                            uint8_t from_pid,
                            uint8_t slot_index) {
     uint8_t payload[1 + 1 + 1 + 4];
@@ -81,7 +81,7 @@ bool drone_comms::send_ack(uint8_t wearable_id,
     payload[idx++] = (ts      ) & 0xFF;
 
     Serial.println(F("Sending ACK..."));
-    return send_packet_to(wearable_id, MODE_ACK, payload, idx);
+    return send_packet_to(node_id_, MODE_ACK, payload, idx);
 }
 
 bool drone_comms::send_sync_to_all() {
@@ -246,13 +246,105 @@ void drone_comms::on_wearable_timeout(const WearableState& st) {
     Serial.print(F("Altitude: "));
     Serial.println(altitude);
 
-    send_to_lifeguard(lattitude, longitude, altitude);
+    send_to_lifeguard(st);
 
 
 }
 
-void drone_comms::send_to_lifeguard(float w_lattitude, float w_longitude, float w_altitude) {
-    // Header formation
+void drone_comms::send_to_lifeguard(const WearableState& st) {
+
+    // Payload formation
+    uint8_t payload[1 + 3 + 3 + 2 + 2 + 1 + 3 + 3 + 2 + 4];
+    uint8_t idx = 0;
+
+    uint32_t now = ::millis();
+
+    // Dummy drone data for now
+    uint32_t lat_mag = 40;
+    uint8_t lat_dir = 0;
+    uint32_t lon_mag = 170;
+    uint8_t lon_dir = 1;
+    uint16_t altitude_m = 20;
+    uint16_t current = 40; //(A)
+
+    payload[idx++] = drone_id_;
+
+    //Drone
+    uint32_t lat_pack = (lat_mag << 1) | (lat_dir & 0x01);
+    payload[idx++] = (lat_pack >> 16) & 0xFF;
+    payload[idx++] = (lat_pack >> 8 ) & 0xFF;
+    payload[idx++] = (lat_pack) & 0xFF;
+
+    uint32_t lon_pack = (lon_mag << 1) | (lon_dir & 0x01);
+    payload[idx++] = (lon_pack >> 16) & 0xFF;
+    payload[idx++] = (lon_pack >> 8 ) & 0xFF;
+    payload[idx++] = (lon_pack) & 0xFF;
+
+    payload[idx++] = (altitude_m >> 8) & 0xFF;
+    payload[idx++] = (altitude_m) & 0xFF;
+
+    payload[idx++] = (current >> 8) & 0xFF;
+    payload[idx++] = (current) & 0xFF;
+
+    // Wearable
+    uint32_t w_lat_pack = (st.last_lat_mag << 1) | (st.last_lat_dir & 0x01);
+    payload[idx++] = (w_lat_pack >> 16) & 0xFF;
+    payload[idx++] = (w_lat_pack >> 8 ) & 0xFF;
+    payload[idx++] = (w_lat_pack) & 0xFF;
+
+    uint32_t w_lon_pack = (st.last_lon_mag << 1) | (st.last_lon_dir & 0x01);
+    payload[idx++] = (w_lon_pack >> 16) & 0xFF;
+    payload[idx++] = (w_lon_pack >> 8 ) & 0xFF;
+    payload[idx++] = (w_lon_pack) & 0xFF;
+
+    payload[idx++] = (st.last_altitude >> 8) & 0xFF;
+    payload[idx++] = (st.last_altitude) & 0xFF;
+
+    // Timestamp
+    payload[idx++] = (now >> 24) & 0xFF;
+    payload[idx++] = (now >> 16) & 0xFF;
+    payload[idx++] = (now >> 8 ) & 0xFF;
+    payload[idx++] = (now) & 0xFF;
+
+
+    // Send packet
+    uint8_t lifeguard_id = 0x01;  // Use broadcast or define LIFEGUARD_ID constant
+
+    Serial.print(F("Sending alert to lifeguard for wearable "));
+    Serial.println(st.id);
+    
+    if (!send_packet_to(lifeguard_id, MODE_ALERT, payload, idx)) {
+        Serial.println(F("Failed to send initial alert"));
+        return;
+    }
+
+    // Wait for ACK
+
+    uint8_t retries = 0;
+    const uint8_t MAX_RETRIES = 5;
+    
+    while (retries < MAX_RETRIES) {
+        if (wait_for_ack_pid(get_last_pid(), 100)) {
+            Serial.println(F("Lifeguard acknowledged alert"));
+            return;  // Success!
+        }
+        
+        retries++;
+        Serial.print(F("Alert ACK timeout, retry "));
+        Serial.println(retries);
+        
+        // Resend
+        if (!send_packet_to(lifeguard_id, MODE_ALERT, payload, idx)) {
+            Serial.println(F("Failed to resend alert"));
+        }
+    }
+    
+    Serial.println(F("Lifeguard alert failed after max retries"));
+
+}
+
+void drone_comms::recieve_command(const DecodedPacket& pkt) {
+
 }
 
 void drone_comms::print_details(const DecodedPacket& pkt) {

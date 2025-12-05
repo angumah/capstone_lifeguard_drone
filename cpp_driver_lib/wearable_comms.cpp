@@ -114,7 +114,6 @@ void wearable_comms::process_incoming() {
             Serial.println(F("Syncing..."));
             apply_sync(pkt);
         }
-        // You could also track per-packet ACK stats here if desired.
     }
 }
 
@@ -177,33 +176,6 @@ bool wearable_comms::send_gps_data(const GPSFix& fix) {
 
     uint8_t dest = (drone_id_ == 0xFF) ? 0xFF : drone_id_;
     return send_packet_to(dest, MODE_DATA, payload, idx);
-}
-
-bool wearable_comms::wait_for_ack_pid(uint8_t expected_pid,
-                                      uint16_t timeout_ms) {
-    uint32_t t0 = ::millis();
-    DecodedPacket pkt;
-
-    while (::millis() - t0 < timeout_ms) {
-        if (receive_packet(pkt) && pkt.valid) {
-
-            // Correct ACK matching
-            if (pkt.mode == MODE_ACK &&
-                pkt.dest == wearable_id_ &&
-                pkt.ack_pid == expected_pid) {
-
-                Serial.print(F("Wearable: got data ACK pid="));
-                Serial.println(expected_pid);
-                return true;
-            }
-
-            // Correct SYNC handling - dest filtering already done by comm_link
-            if (pkt.mode == MODE_SYNC) {
-                apply_sync(pkt);
-            }
-        }
-    }
-    return false;
 }
 
 // reliable wrapper

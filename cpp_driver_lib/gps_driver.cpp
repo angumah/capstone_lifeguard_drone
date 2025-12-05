@@ -131,6 +131,10 @@ float getLonLat(uint32_t deg_mag, bool N_E) {
   return decoded;
 }
 
+
+uint8_t getDir(String dir) {
+  return (dir == "N" || dir == "E") ? 0 : 1;
+}
 GPSFix parseGPSData(String parts[]){
     GPSFix fix;
     // ----- Fix validity -----
@@ -152,12 +156,12 @@ GPSFix parseGPSData(String parts[]){
     // ----- Latitude -----
     float lat_deg = nmea_to_degrees(parts[2]);
     fix.lat_mag   = encodeDeg(lat_deg);
-    fix.lat_dir   = (parts[3] == "N") ? 0 : 1;  // 0=N, 1=S
+    fix.lat_dir   = getDir(parts[3]);  // 0=N, 1=S
 
     // ----- Longitude -----
     float lon_deg = nmea_to_degrees(parts[4]);
     fix.lon_mag   = encodeDeg(lon_deg);
-    fix.lon_dir   = (parts[5] == "E") ? 0 : 1;  // 0=E, 1=W
+    fix.lon_dir   = getDir(parts[5]);  // 0=E, 1=W
 
     // ----- Altitude -----
     fix.altitude_m = (parts[9].length() > 0) ? parts[9].toInt() : 0;

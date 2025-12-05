@@ -85,14 +85,21 @@ Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack, 101=alert)
 
 Payload:
 drone_id     8 bits
-drone_lattitude
-drone_longitude
-drone_current
+drone_lattitude 23 bits
+drone_lat_dir 1 bits
+drone_longitude 23 bit
+drone lon_dir 1 bit
+drone_altitude 16 bits
+drone_current_draw 16 bits
 
 wearable_id  8 bits
-wearable_lattitude
-wearable_longitude
-wearable_altitude
+wearable_lattitude 23 bits
+wearable_lat_dir 1 bit 
+wearable_longitude 23 bits
+wearable_lat_dir 1 bits
+wearable_altitude 16 bits
+
+timestamp 32 bits
 
 ## Lifeguard Confirmation
 Header:
@@ -104,3 +111,4 @@ Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack, 101=alert 011=action_re
 Payload:
 station_id     8 bits
 command        8 bits (00000000=cancel, 00000001=confirm)
+timestamp 32 bits

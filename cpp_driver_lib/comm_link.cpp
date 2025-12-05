@@ -16,6 +16,7 @@ comm_link::comm_link(uint8_t node_id,
     active_link_ = this;
 }
 
+
 bool comm_link::startUp() {
     // --- LoRa configuration (tune as desired) ---
     // 915 MHz, BW 125 kHz, SF 10, CR 4/7, sync word, 17 dBm, 8-symbol preamble
@@ -25,7 +26,7 @@ bool comm_link::startUp() {
     //     Serial.println(state);
     // }
 
-    int16_t state = radio_.begin(915.0, 500.0, 7, 5, RADIOLIB_SX126X_SYNC_WORD_PUBLIC, 15, 8, 0.0);
+    int16_t state = radio_.begin(915.0, 500.0, 7, 5, 0x12, 15, 8, 0.0);
     if (state != RADIOLIB_ERR_NONE) {
         Serial.print("Radio init failed, code = ");
         Serial.println(state);
@@ -52,7 +53,7 @@ void comm_link::on_packet_isr() {
     has_packet_ = true;
 }
 
-// Build header + payload (+ CRC)
+// Build header + payload
 void comm_link::create_packet(uint8_t dest,
                               uint8_t mode,
                               const uint8_t* payload,
@@ -148,7 +149,7 @@ bool comm_link::receive_packet(DecodedPacket& out) {
     out.snr  = radio_.getSNR();
 
     // Destination filter
-    if (out.dest != node_id_ && out.dest != 0xFF) {
+    if (out.dest != node_id_ && out.dest != 0xFF && out.version != version_ ) {
         out.valid = false;
         return false;
     }
@@ -312,5 +313,27 @@ bool comm_link::receive_packet(DecodedPacket& out) {
     }
 
     return out.valid;
+}
+
+bool comm_link::wait_for_ack_pid(uint8_t expected_pid,
+                                      uint16_t timeout_ms) {
+    uint32_t t0 = ::millis();
+    DecodedPacket pkt;
+
+    while (::millis() - t0 < timeout_ms) {
+        if (receive_packet(pkt) && pkt.valid) {
+
+            // Correct ACK matching
+            if (pkt.mode == MODE_ACK &&
+                pkt.dest == node_id_ &&
+                pkt.ack_pid == expected_pid) {
+
+                Serial.print(F("Received: got data ACK pid="));
+                Serial.println(expected_pid);
+                return true;
+            }
+        }
+    }
+    return false;
 }
 

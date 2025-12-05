@@ -49,9 +49,6 @@ private:
     bool send_connection_request();
     bool wait_for_ack(uint32_t timeout_ms);
     void apply_sync(const DecodedPacket& pkt);
-
-    bool wait_for_ack_pid(uint8_t expected_pid,
-                          uint16_t timeout_ms);
 };
 
 #endif // WEARABLE_COMMS_H

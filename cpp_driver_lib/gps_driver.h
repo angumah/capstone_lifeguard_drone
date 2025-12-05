@@ -26,6 +26,7 @@ bool valid_gps(const String &s);
 void getParts(String out[], const String &gpgga);
 bool hasFix(String parts[]);
 float getLonLat(uint32_t deg_mag, bool N_E);
+uint8_t getDir(String dir);
 
 
 #endif // GPS_DRIVER_H

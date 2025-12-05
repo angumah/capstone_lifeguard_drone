@@ -43,7 +43,9 @@ public:
         MODE_DATA    = 0,
         MODE_REQUEST = 1,
         MODE_SYNC    = 2,
-        MODE_ACK     = 3
+        MODE_ACK     = 3,
+        MODE_ALERT   = 5,
+        MODE_CONFIRM = 3,
     };
 
     comm_link(uint8_t node_id,
@@ -59,9 +61,10 @@ public:
 
     bool receive_packet(DecodedPacket& out);
 
+    bool wait_for_ack_pid(uint8_t expected_pid, uint16_t timeout_ms);
     uint8_t  get_node_id()   const { return node_id_; }
     uint8_t  get_version()   const { return version_; }
-    uint8_t  get_last_pid()  const { return pid_; }
+    uint8_t  get_last_pid()  const { return pid_ - 1; }
 protected:
     SX1262&  radio_;
     uint8_t  node_id_;
