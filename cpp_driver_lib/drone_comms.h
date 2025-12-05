@@ -15,6 +15,7 @@ struct WearableState {
     uint32_t last_lon_mag;
     uint8_t  last_lon_dir;
     uint16_t last_altitude;
+    bool alerted;  // track active alerts
 };
 
 class drone_comms : public comm_link {
@@ -46,9 +47,7 @@ private:
     bool           add_device(uint8_t id);
 
     void update_increment();
-    bool send_ack(uint8_t wearable_id,
-                  uint8_t from_pid,
-                  uint8_t slot_index);
+    bool send_ack(uint8_t wearable_id, uint8_t from_pid);
 
     void handle_conn_request(const DecodedPacket& pkt);
     void handle_data(const DecodedPacket& pkt);

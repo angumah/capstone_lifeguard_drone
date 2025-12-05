@@ -1,10 +1,11 @@
 
+
 ## Data Packet (Wearable -> Drone)
     Header:
     Version      4 bits
     Packet ID    4 bits
     Destination  8 bits
-    Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack)
+    Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack, 100=alert, 101=action_request)
 
     Payload:
     wearable_id  8 bits
@@ -15,7 +16,6 @@
     lon_dir      1 bit
     Altitude     16 bits
 
-
     Total = 128 bits = 16 bytes
 
 
@@ -24,46 +24,44 @@ Header:
 Version      4 bits
 Packet ID    4 bits
 Destination  8 bits
-Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack)
+Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack, 100=alert, 101=action_request)
 
 Payload:
 wearable_id  8 bits
 timestamp    32 bits
 
-## ACK PacketHeader:
+## ACK Packet
+Header:
 Version      4 bits
 Packet ID    4 bits
 Destination  8 bits
-Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack)
+Mode         8 bits
 
 Payload:
 device_id    8 bits
-uint8_t  ack_pid;
-uint8_t  ack_slot;
-timestamp    32 bits
-
-
+ack_pid      8 bits
 
 ## SYNC Packet
 Header:
 Version      4 bits
 Packet ID    4 bits
-Destination  8 bits
-Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack)
+Destination  8 bits (unicast to specific wearable)
+Mode         8 bits
 
 Payload:
-drone_id     8 bits
-uint32_t sync_start_time;
-uint32_t sync_increment;
-uint32_t sync_period;
-timestamp    32 bits
+drone_id         8 bits
+sync_start_time  32 bits (offset from now)
+sync_increment   32 bits
+sync_period      32 bits
+time_slot        8 bits (assigned slot for THIS wearable)
+
 
 ## Lifeguard Alert
 Header:
 Version      4 bits
 Packet ID    4 bits
 Destination  8 bits
-Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack, 101=alert)
+Mode         8 bits   (00=data, 01=req, 10=sync, 11=ack, 100=alert, 101=action_request)
 
 Payload:
 drone_id     8 bits

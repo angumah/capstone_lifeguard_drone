@@ -217,7 +217,7 @@ bool comm_link::receive_packet(DecodedPacket& out) {
         // [3..6] timestamp
         // -------------------------------------------------
         case MODE_ACK: {
-            if (payload_len < 1 + 1 + 1 + 4) {
+            if (payload_len < 1 + 1) {
                 Serial.println(F("RX ACK length error"));
                 out.valid = false;
                 break;
@@ -226,16 +226,7 @@ bool comm_link::receive_packet(DecodedPacket& out) {
             Serial.println("ACK Received");
 
             out.device_id = buf[idx++];  // drone_id
-            out.ack_pid     = buf[idx++];
-            out.ack_slot    = buf[idx++];
-
-            out.timestamp =
-                ((uint32_t)buf[idx]   << 24) |
-                ((uint32_t)buf[idx+1] << 16) |
-                ((uint32_t)buf[idx+2] << 8 ) |
-                ((uint32_t)buf[idx+3]);
-            idx += 4;
-
+            out.ack_pid = buf[idx++];
             break;
         }
 
@@ -302,6 +293,7 @@ bool comm_link::receive_packet(DecodedPacket& out) {
                 ((uint32_t)buf[idx+3]);
             idx += 4;
 
+            out.time_slot = buf[idx++];
             break;
         }
 

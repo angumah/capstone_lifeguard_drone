@@ -29,45 +29,14 @@ bool wearable_comms::send_connection_request() {
     return send_packet_to(0xFF, MODE_REQUEST, payload, idx);
 }
 
-bool wearable_comms::wait_for_ack(uint32_t timeout_ms) {
-    uint32_t t0 = ::millis();
-    DecodedPacket pkt;
-
-    while (::millis() - t0 < timeout_ms) {
-        if (receive_packet(pkt) && pkt.valid) {
-
-            // ACK destined to this wearable
-            if (pkt.mode == MODE_ACK &&
-                pkt.dest == wearable_id_) {
-
-                drone_id_   = pkt.device_id;  // drone's ID
-                slot_index_ = pkt.ack_slot;   // assigned slot
-
-                Serial.print(F("Wearable: got ACK from drone "));
-                Serial.print(drone_id_);
-                Serial.print(F(" slot="));
-                Serial.println(slot_index_);
-                return true;
-            }
-
-            // SYNC can also arrive during this wait
-            if (pkt.mode == MODE_SYNC) {
-                apply_sync(pkt);
-                return true;
-            }
-        }
-    }
-    Serial.println(F("Wearable: ACK wait timeout"));
-    return false;
-}
 
 void wearable_comms::apply_sync(const DecodedPacket& pkt) {
     uint32_t now = ::millis();
+    slot_index_ = pkt.time_slot;
 
     // Compute difference
     int32_t delta = (int32_t)pkt.sync_start_time - (int32_t)now;
 
-    // If we already aligned this cycle, IGNORE SYNC packets
     // (PREVENTS SLOT BEING CONTINUOUSLY PUSHED FORWARD)
     if (last_tx_cycle_ != 0xFFFFFFFF) {
         uint32_t cycle_now  = (now - start_time_ms_) / period_ms_;
@@ -98,7 +67,7 @@ bool wearable_comms::establish_connection(uint32_t timeout_ms) {
         Serial.println(F("Wearable: failed to send connection request"));
         return false;
     }
-    if (!wait_for_ack(timeout_ms)) {
+    if (!wait_for_ack_pid(get_last_pid(), timeout_ms)) {
         return false;
     }
     // SYNC may come separately; handled in process_incoming()
@@ -123,19 +92,25 @@ bool wearable_comms::time_to_transmit(){
     uint32_t now = ::millis();
     if (now < start_time_ms_) return false;
 
-    uint32_t elapsed     = now - start_time_ms_;
-    uint32_t cycle       = elapsed % period_ms_;
+    uint32_t elapsed = now - start_time_ms_;
+    
+    if (period_ms_ == 0) return false;
+    uint32_t cycle = elapsed % period_ms_;
     uint32_t cycle_index = elapsed / period_ms_;
 
-    // Only one TX per cycle
     if (cycle_index == last_tx_cycle_) {
         return false;
     }
 
-    // slot window
     uint32_t slot_start = slot_index_ * increment_ms_;
-    uint32_t guard_ms   = 100;
-    uint32_t slot_end   = slot_start + (increment_ms_ - guard_ms);
+  
+    if (slot_start >= period_ms_) {
+        Serial.println(F("ERROR: Invalid slot timing"));
+        return false;
+    }
+    
+    uint32_t guard_ms = 100;
+    uint32_t slot_end = slot_start + (increment_ms_ - guard_ms);
 
     if (cycle >= slot_start && cycle < slot_end) {
         last_tx_cycle_ = cycle_index;

@@ -60,25 +60,14 @@ void drone_comms::update_increment() {
     }
 }
 
-bool drone_comms::send_ack(uint8_t node_id_,
-                           uint8_t from_pid,
-                           uint8_t slot_index) {
-    uint8_t payload[1 + 1 + 1 + 4];
+bool drone_comms::send_ack(uint8_t node_id_, uint8_t from_pid) {
+    uint8_t payload[1 + 1];
     uint8_t idx = 0;
 
     // [0] drone_id (sender ID)
     payload[idx++] = this->drone_id_;
     // [1] ack_pid
     payload[idx++] = from_pid;
-    // [2] slot_index assigned to this wearable
-    payload[idx++] = slot_index;
-
-    // [3..6] timestamp (optional, can be millis() for now)
-    uint32_t ts = millis();
-    payload[idx++] = (ts >> 24) & 0xFF;
-    payload[idx++] = (ts >> 16) & 0xFF;
-    payload[idx++] = (ts >> 8 ) & 0xFF;
-    payload[idx++] = (ts      ) & 0xFF;
 
     Serial.println(F("Sending ACK..."));
     return send_packet_to(node_id_, MODE_ACK, payload, idx);
@@ -86,69 +75,63 @@ bool drone_comms::send_ack(uint8_t node_id_,
 
 bool drone_comms::send_sync_to_all() {
     if (devices_.empty()) {
-        // nothing to sync
         return true;
     }
 
-    // Make sure increment_ms_ matches current #devices
     update_increment();
 
-    // We now define sync_start_time in the packet as an OFFSET,
-    // i.e., "start slot 0 this many ms after you receive this SYNC".
-    const uint32_t offset_ms = 500;   // 0.5s after SYNC reception
-    const uint32_t inc       = increment_ms_;
-    const uint32_t per       = period_ms_;
+    const uint32_t offset_ms = 500;
+    const uint32_t inc = increment_ms_;
+    const uint32_t per = period_ms_;
 
-    // For our own bookkeeping we can track when WE think the cycle starts
-    sync_start_ms_ = millis() + offset_ms;
+    sync_start_ms_ = ::millis() + offset_ms;
 
-    // Payload layout:
-    // [0]    drone_id
-    // [1..4] offset_ms      (was sync_start_time earlier)
-    // [5..8] increment_ms
-    // [9..12] period_ms
-    // [13..16] ts (optional debug/version)
-    uint8_t payload[1 + 4 + 4 + 4 + 4];
-    uint8_t idx = 0;
-
-    payload[idx++] = drone_id_;
-
-    // offset_ms
-    payload[idx++] = (offset_ms >> 24) & 0xFF;
-    payload[idx++] = (offset_ms >> 16) & 0xFF;
-    payload[idx++] = (offset_ms >> 8 ) & 0xFF;
-    payload[idx++] = (offset_ms      ) & 0xFF;
-
-    // increment_ms
-    payload[idx++] = (inc >> 24) & 0xFF;
-    payload[idx++] = (inc >> 16) & 0xFF;
-    payload[idx++] = (inc >> 8 ) & 0xFF;
-    payload[idx++] = (inc      ) & 0xFF;
-
-    // period_ms
-    payload[idx++] = (per >> 24) & 0xFF;
-    payload[idx++] = (per >> 16) & 0xFF;
-    payload[idx++] = (per >> 8 ) & 0xFF;
-    payload[idx++] = (per      ) & 0xFF;
-
-    // optional timestamp (could be used as schedule_version later)
-    uint32_t ts = millis();
-    payload[idx++] = (ts >> 24) & 0xFF;
-    payload[idx++] = (ts >> 16) & 0xFF;
-    payload[idx++] = (ts >> 8 ) & 0xFF;
-    payload[idx++] = (ts      ) & 0xFF;
-
-    Serial.print(F("Drone: sending SYNC offset="));
+    Serial.print(F("Drone: sending SYNC to "));
+    Serial.print(devices_.size());
+    Serial.print(F(" wearables, offset="));
     Serial.print(offset_ms);
     Serial.print(F(" inc="));
     Serial.print(inc);
     Serial.print(F(" per="));
     Serial.println(per);
 
-    // Send a unicast SYNC to each known wearable
+    // Send UNICAST SYNC to each wearable with their specific slot
     for (WearableState &dev : devices_) {
+        uint8_t payload[1 + 4 + 4 + 4 + 1];
+        uint8_t idx = 0;
+
+        // Drone ID
+        payload[idx++] = drone_id_;
+
+        // Offset (when to start counting from)
+        payload[idx++] = (offset_ms >> 24) & 0xFF;
+        payload[idx++] = (offset_ms >> 16) & 0xFF;
+        payload[idx++] = (offset_ms >> 8) & 0xFF;
+        payload[idx++] = (offset_ms) & 0xFF;
+
+        // Increment
+        payload[idx++] = (inc >> 24) & 0xFF;
+        payload[idx++] = (inc >> 16) & 0xFF;
+        payload[idx++] = (inc >> 8 ) & 0xFF;
+        payload[idx++] = (inc) & 0xFF;
+
+        // Period
+        payload[idx++] = (per >> 24) & 0xFF;
+        payload[idx++] = (per >> 16) & 0xFF;
+        payload[idx++] = (per >> 8) & 0xFF;
+        payload[idx++] = (per) & 0xFF;
+
+        // THIS wearable's slot assignment
+        payload[idx++] = dev.slot_index;
+
+        Serial.print(F("  -> Wearable "));
+        Serial.print(dev.id);
+        Serial.print(F(" assigned slot "));
+        Serial.println(dev.slot_index);
+
         send_packet_to(dev.id, MODE_SYNC, payload, idx);
     }
+
     return true;
 }
 
@@ -163,9 +146,9 @@ void drone_comms::handle_conn_request(const DecodedPacket& pkt) {
     if (!d) return;
 
     // ACK back to wearable with its slot index
-    send_ack(wid, pkt.packet_id, d->slot_index);
+    send_ack(wid, pkt.packet_id);
 
-    // Whenever topology changes, you can optionally push a fresh SYNC
+    // Whenever topology changes push sync
     send_sync_to_all();
 }
 
@@ -195,7 +178,7 @@ void drone_comms::handle_data(const DecodedPacket& pkt) {
     print_details(pkt);
 
     // ACK the data, reusing its assigned slot
-    send_ack(wid, pkt.packet_id, d->slot_index);
+    send_ack(wid, pkt.packet_id);
 }
 
 void drone_comms::process_incoming() {
@@ -321,29 +304,27 @@ void drone_comms::send_to_lifeguard(const WearableState& st) {
         return;
     }
 
-    // Wait for ACK
-
+    uint32_t alert_start = ::millis();
+    const uint32_t ALERT_TIMEOUT = 30000;  // ✅ 30 second max wait
     uint8_t retries = 0;
     const uint8_t MAX_RETRIES = 5;
     
-    while (retries < MAX_RETRIES) {
+    while (retries < MAX_RETRIES && (::millis() - alert_start < ALERT_TIMEOUT)) {
         if (wait_for_ack_pid(get_last_pid(), 187)) {
             Serial.println(F("Lifeguard acknowledged alert"));
-            return;  // Success!
+            return;
         }
+        
         retries++;
         Serial.print(F("Alert ACK timeout, retry "));
         Serial.println(retries);
         
-        // Resend
         if (!send_packet_to(lifeguard_id, MODE_ALERT, payload, idx)) {
             Serial.println(F("Failed to resend alert"));
         }
     }
     
-    Serial.println(F("Lifeguard alert failed after max retries"));
-    Serial.println(F("Deploying drone now...."));
-    
+    Serial.println(F("Lifeguard alert failed - deploying drone"));
     deploy(st.id);
 }
 

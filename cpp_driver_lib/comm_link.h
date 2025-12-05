@@ -29,10 +29,10 @@ struct DecodedPacket {
     uint32_t sync_start_time;
     uint32_t sync_increment;
     uint32_t sync_period;
+    uint8_t time_slot;
 
     // ACK packet fields
     uint8_t  ack_pid;
-    uint8_t  ack_slot;
 
     // CONFIRM packet fields
     uint8_t station_id;
