@@ -217,6 +217,9 @@ void drone_comms::process_incoming() {
             case MODE_ACK:
                 // drone usually sends ACKs, not receives them
                 break;
+            case MODE_CONFIRM:
+                receive_command(pkt);
+                break;
         }
     }
 }
@@ -328,7 +331,6 @@ void drone_comms::send_to_lifeguard(const WearableState& st) {
             Serial.println(F("Lifeguard acknowledged alert"));
             return;  // Success!
         }
-        
         retries++;
         Serial.print(F("Alert ACK timeout, retry "));
         Serial.println(retries);
@@ -340,11 +342,47 @@ void drone_comms::send_to_lifeguard(const WearableState& st) {
     }
     
     Serial.println(F("Lifeguard alert failed after max retries"));
-
+    Serial.println(F("Deploying drone now...."));
+    
+    deploy(st.id);
 }
 
-void drone_comms::recieve_command(const DecodedPacket& pkt) {
+void drone_comms::deploy(uint8_t wearable_id){
+    // end for demo purposes
+    exit(0);
+}
 
+void drone_comms::receive_command(const DecodedPacket& pkt) {
+    // Header
+
+    if(pkt.dest != drone_id_ && pkt.dest != 0xFF && pkt.version != version_) {
+        return;
+    }
+
+    // Payload
+
+    uint8_t station = pkt.station_id;
+    uint8_t command = pkt.command;
+
+    switch (command) {
+        case 0x00: {
+            Serial.println("Drone deployment cancelled");
+            // End for demo purposes
+            exit(0);
+        }
+
+        case 0x01: {
+            Serial.println("Drone deployed");
+            // End for demo purposes
+            deploy(pkt.wearable_id);
+            break;
+        }
+
+        default: {
+            Serial.println("Unknown command");
+            break;
+        }
+    }
 }
 
 void drone_comms::print_details(const DecodedPacket& pkt) {

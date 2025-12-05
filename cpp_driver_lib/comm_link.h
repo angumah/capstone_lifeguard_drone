@@ -34,6 +34,11 @@ struct DecodedPacket {
     uint8_t  ack_pid;
     uint8_t  ack_slot;
 
+    // CONFIRM packet fields
+    uint8_t station_id;
+    uint8_t wearable_id;
+    uint8_t command;
+
     bool     valid;
 };
 
@@ -44,8 +49,8 @@ public:
         MODE_REQUEST = 1,
         MODE_SYNC    = 2,
         MODE_ACK     = 3,
-        MODE_ALERT   = 5,
-        MODE_CONFIRM = 3,
+        MODE_ALERT   = 4,
+        MODE_CONFIRM = 5
     };
 
     comm_link(uint8_t node_id,

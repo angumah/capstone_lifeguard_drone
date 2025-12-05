@@ -305,6 +305,19 @@ bool comm_link::receive_packet(DecodedPacket& out) {
             break;
         }
 
+        case MODE_CONFIRM: {
+            if (payload_len < 1 + 1){
+                Serial.println(F("RX LIFEGUARD CONFIRMATION length error"));
+                out.valid = false;
+                break;
+            }
+
+            out.station_id = buf[idx++];
+            out.wearable_id = buf[idx++];
+            out.command = buf[idx++];
+            break;
+        }
+
         default: {
             Serial.println(F("RX invalid mode"));
             out.valid = false;

@@ -55,7 +55,8 @@ private:
     void print_details(const DecodedPacket& pkt);
 
     void send_to_lifeguard(const WearableState& st);
-    void recieve_command(const DecodedPacket& pkt);
+    void deploy(uint8_t wearable_id);
+    void receive_command(const DecodedPacket& pkt);
 };
 
 #endif // DRONE_COMMS_H
